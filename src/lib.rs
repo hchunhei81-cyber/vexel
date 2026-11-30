@@ -2,6 +2,7 @@ pub mod tensor;
 pub mod ops;
 pub mod tensor_tape;
 pub mod python;
+pub mod attention;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Op {
