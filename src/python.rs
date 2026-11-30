@@ -102,7 +102,7 @@ impl TensorTape {
     fn sum(&mut self, a: usize) -> usize {
         self.inner.sum(a)
     }
-    
+
     fn data(&self, i: usize) -> Tensor {
         Tensor {
             inner: self.inner.data(i).clone(),
@@ -138,6 +138,11 @@ impl TensorTape {
             TensorOp::Scale { .. } => "Scale".into(),
             TensorOp::Softmax(_) => "Softmax".into(),
             TensorOp::Sum(_) => "Sum".into(),
+            TensorOp::LayerNorm { .. } => "LayerNorm".into(),
+            TensorOp::Relu(_) => "Relu".into(),
+            TensorOp::SplitCols { .. } => "SplitCols".into(),
+            TensorOp::ConcatCols(_) => "ConcatCols".into(),
+            
         }
     }
 }

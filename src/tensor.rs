@@ -1,7 +1,6 @@
 //! 最小 2D 张量。故意不做 stride/broadcast/view，
 //! 全部按 row-major 连续存储，shape 只做合法性检查。
 
-
 impl Tensor {
     /// 把 (1, C) 扩成 (B, C)；(B, C) -> (B, C) 原样返回
     /// 只支持第一维广播，够用
@@ -47,6 +46,41 @@ impl Tensor {
         for v in self.data.iter_mut() {
             *v *= s;
         }
+    }
+    pub fn split_cols(&self, h: usize) -> Vec<Tensor> {
+        let (t, d) = (self.rows(), self.cols());
+        assert_eq!(d % h, 0, "D must be divisible by H");
+        let dh = d / h;
+        (0..h)
+            .map(|k| {
+                let mut out = Tensor::zeros([t, dh]);
+                for i in 0..t {
+                    for j in 0..dh {
+                        out.set(i, j, self.at(i, k * dh + j));
+                    }
+                }
+                out
+            })
+            .collect()
+    }
+
+    /// H 个 (T, D/H) -> (T, D)，按列拼
+    pub fn concat_cols(parts: &[Tensor]) -> Tensor {
+        let h = parts.len();
+        let t = parts[0].rows();
+        let dh = parts[0].cols();
+        for p in parts {
+            assert_eq!(p.shape, vec![t, dh]);
+        }
+        let mut out = Tensor::zeros([t, h * dh]);
+        for k in 0..h {
+            for i in 0..t {
+                for j in 0..dh {
+                    out.set(i, k * dh + j, parts[k].at(i, j));
+                }
+            }
+        }
+        out
     }
 }
 

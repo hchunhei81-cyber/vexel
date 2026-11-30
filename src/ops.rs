@@ -165,3 +165,130 @@ pub fn add_elementwise(a: &Tensor, b: &Tensor) -> Tensor {
     out.add_assign(b);
     out
 }
+
+// ===== layernorm =====
+
+/// 前向：返回 (y, x_hat, mean, var)，后面两个给反向用。
+pub fn layernorm_forward(
+    x: &Tensor, gamma: &Tensor, beta: &Tensor, eps: f64,
+) -> (Tensor, Tensor, Vec<f64>, Vec<f64>) {
+    let (t, d) = (x.rows(), x.cols());
+    assert_eq!(gamma.shape, vec![1, d], "gamma shape must be (1, D)");
+    assert_eq!(beta.shape, vec![1, d], "beta shape must be (1, D)");
+
+    let mut x_hat = Tensor::zeros([t, d]);
+    let mut mu = Vec::with_capacity(t);
+    let mut var = Vec::with_capacity(t);
+
+    for i in 0..t {
+        // mean
+        let mut m = 0.0;
+        for j in 0..d { m += x.at(i, j); }
+        m /= d as f64;
+        mu.push(m);
+
+        // variance
+        let mut v = 0.0;
+        for j in 0..d {
+            let diff = x.at(i, j) - m;
+            v += diff * diff;
+        }
+        v /= d as f64;
+        var.push(v);
+
+        // x_hat
+        let inv_std = 1.0 / (v + eps).sqrt();
+        for j in 0..d {
+            x_hat.set(i, j, (x.at(i, j) - m) * inv_std);
+        }
+    }
+
+    // y = gamma * x_hat + beta
+    let mut y = Tensor::zeros([t, d]);
+    for i in 0..t {
+        for j in 0..d {
+            let v = gamma.at(0, j) * x_hat.at(i, j) + beta.at(0, j);
+            y.set(i, j, v);
+        }
+    }
+
+    (y, x_hat, mu, var)
+}
+
+/// 反向：返回 (d x, d gamma, d beta)
+pub fn layernorm_backward(
+    grad_out: &Tensor,
+    x: &Tensor,
+    x_hat: &Tensor,
+    gamma: &Tensor,
+    var: &[f64],
+    eps: f64,
+) -> (Tensor, Tensor, Tensor) {
+    let (t, d) = (x.rows(), x.cols());
+    let mut dx = Tensor::zeros([t, d]);
+    let mut dgamma = Tensor::zeros([1, d]);
+    let mut dbeta = Tensor::zeros([1, d]);
+
+    for i in 0..t {
+        let inv_std = 1.0 / (var[i] + eps).sqrt();
+
+        // d beta[j] = sum_i dy[i,j]
+        for j in 0..d {
+            let cur = dbeta.at(0, j);
+            dbeta.set(0, j, cur + grad_out.at(i, j));
+        }
+
+        // d gamma[j] = sum_i dy[i,j] * x_hat[i,j]
+        for j in 0..d {
+            let cur = dgamma.at(0, j);
+            dgamma.set(0, j, cur + grad_out.at(i, j) * x_hat.at(i, j));
+        }
+
+        // 每行：d x_hat, d var, d mu
+        let mut d_x_hat = vec![0.0; d];
+        for j in 0..d {
+            d_x_hat[j] = grad_out.at(i, j) * gamma.at(0, j);
+        }
+
+        let mut d_var = 0.0;
+        for j in 0..d {
+            // d var = sum_j d_x_hat * (x - mu) * (-0.5) * (var + eps)^{-3/2}
+            // (x - mu) = x_hat * std，std = 1/sqrt(var+eps)
+            // 化简：d var = sum_j d_x_hat * x_hat * (-0.5) * (var+eps)^{-1}
+            d_var += d_x_hat[j] * x_hat.at(i, j);
+        }
+        d_var *= -0.5 * inv_std * inv_std;   // (var+eps)^{-1} = inv_std²
+
+        let mut d_mu = 0.0;
+        for j in 0..d {
+            d_mu += d_x_hat[j] * (-inv_std);
+        }
+        // 注意：d_mu 的第二项 (d_var * mean(-2*(x-mu))) = 0，因为 sum(x-mu)=0
+
+        // d x[i,j] = d_x_hat[j] * inv_std + d_var * 2*(x-mu)/D + d_mu/D
+        for j in 0..d {
+            let term1 = d_x_hat[j] * inv_std;
+                        // x - mu = x_hat / inv_std
+            let term2 = d_var * 2.0 * x_hat.at(i, j) / inv_std / d as f64;
+            let term3 = d_mu / d as f64;
+            dx.set(i, j, term1 + term2 + term3);
+        }
+    }
+
+    (dx, dgamma, dbeta)
+}
+pub fn relu_forward(x: &Tensor) -> Tensor {
+    let mut out = x.clone();
+    for v in out.data.iter_mut() {
+        if *v < 0.0 { *v = 0.0; }
+    }
+    out
+}
+
+pub fn relu_backward(x: &Tensor, grad_out: &Tensor) -> Tensor {
+    let mut g = grad_out.clone();
+    for (gi, xi) in g.data.iter_mut().zip(&x.data) {
+        if *xi <= 0.0 { *gi = 0.0; }
+    }
+    g
+}
