@@ -3,7 +3,12 @@ name = "vexel"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "vexel"
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }

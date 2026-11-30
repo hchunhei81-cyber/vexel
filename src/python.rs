@@ -1,0 +1,117 @@
+//! PyO3 绑定。最小暴露：Tensor（只读数据 + shape）、TensorTape（算子 + backward）。
+//! Day 4 不做 numpy 零拷贝，Python 侧用 tolist() / Tensor(list_of_lists) 互转。
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+
+use crate::tensor::Tensor as RustTensor;
+use crate::tensor_tape::{TensorOp, TensorTape as RustTape};
+
+#[pyclass]
+#[derive(Clone)]
+pub struct Tensor {
+    inner: RustTensor,
+}
+
+#[pymethods]
+impl Tensor {
+    #[new]
+    fn new(data: Vec<Vec<f64>>) -> PyResult<Self> {
+        if data.is_empty() || data[0].is_empty() {
+            return Err(PyValueError::new_err("empty tensor"));
+        }
+        let rows = data.len();
+        let cols = data[0].len();
+        let flat: Vec<f64> = data.into_iter().flatten().collect();
+        Ok(Self { inner: RustTensor::from_vec(rows, cols, flat) })
+    }
+
+    #[staticmethod]
+    fn zeros(rows: usize, cols: usize) -> Self {
+        Self { inner: RustTensor::zeros([rows, cols]) }
+    }
+
+    #[getter]
+    fn shape(&self) -> (usize, usize) {
+        (self.inner.rows(), self.inner.cols())
+    }
+
+    fn tolist(&self) -> Vec<Vec<f64>> {
+        let (r, c) = (self.inner.rows(), self.inner.cols());
+        (0..r).map(|i| (0..c).map(|j| self.inner.at(i, j)).collect()).collect()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Tensor(shape=({}, {}))", self.inner.rows(), self.inner.cols())
+    }
+}
+
+#[pyclass]
+pub struct TensorTape {
+    inner: RustTape,
+}
+
+#[pymethods]
+impl TensorTape {
+    #[new]
+    fn new() -> Self {
+        Self { inner: RustTape::new() }
+    }
+
+    fn leaf(&mut self, data: &Tensor) -> usize {
+        self.inner.leaf(data.inner.clone())
+    }
+
+    fn matmul(&mut self, a: usize, b: usize) -> usize {
+        self.inner.matmul(a, b)
+    }
+
+    fn add(&mut self, a: usize, b: usize) -> usize {
+        self.inner.add(a, b)
+    }
+
+    fn tanh(&mut self, a: usize) -> usize {
+        self.inner.tanh(a)
+    }
+
+    fn softmax_ce(&mut self, logits: usize, targets: Vec<usize>) -> usize {
+        self.inner.softmax_ce(logits, targets)
+    }
+
+    fn data(&self, i: usize) -> Tensor {
+        Tensor { inner: self.inner.data(i).clone() }
+    }
+
+    fn grad(&self, i: usize) -> Tensor {
+        Tensor { inner: self.inner.grad(i).clone() }
+    }
+
+    fn zero_grad(&mut self) {
+        self.inner.zero_grad()
+    }
+
+    fn backward(&mut self, root: usize) {
+        self.inner.backward(root)
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.nodes.len()
+    }
+
+    fn op_name(&self, i: usize) -> String {
+        match &self.inner.nodes[i].op {
+            TensorOp::Leaf => "Leaf".into(),
+            TensorOp::MatMul(_, _) => "MatMul".into(),
+            TensorOp::Add(_, _) => "Add".into(),
+            TensorOp::Tanh(_) => "Tanh".into(),
+            TensorOp::SoftmaxCE { .. } => "SoftmaxCE".into(),
+        }
+    }
+}
+
+#[pymodule]
+fn vexel(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Tensor>()?;
+    m.add_class::<TensorTape>()?;
+    Ok(())
+}

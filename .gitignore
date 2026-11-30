@@ -1,2 +1,5 @@
 /target
 .DS_Store
+*.bak
+*.so
+*.pyc
