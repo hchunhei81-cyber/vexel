@@ -126,6 +126,22 @@ impl TensorTape {
         self.inner.backward(root)
     }
 
+    fn relu(&mut self, a: usize) -> usize {
+        self.inner.relu(a)
+    }
+
+    fn layernorm(&mut self, input: usize, gamma: usize, beta: usize, eps: f64) -> usize {
+        self.inner.layernorm(input, gamma, beta, eps)
+    }
+
+    fn split_cols(&mut self, a: usize, h: usize) -> Vec<usize> {
+        self.inner.split_cols(a, h)
+    }
+
+    fn concat_cols(&mut self, parts: Vec<usize>) -> usize {
+        self.inner.concat_cols(parts)
+    }
+
     fn __len__(&self) -> usize {
         self.inner.nodes.len()
     }
