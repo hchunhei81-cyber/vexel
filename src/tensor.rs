@@ -31,6 +31,23 @@ impl Tensor {
         }
         out
     }
+    pub fn transpose(&self) -> Tensor {
+        let (r, c) = (self.rows(), self.cols());
+        let mut out = Tensor::zeros([c, r]);
+        for i in 0..r {
+            for j in 0..c {
+                let v = self.at(i, j);
+                out.set(j, i, v);
+            }
+        }
+        out
+    }
+
+    pub fn scale_inplace(&mut self, s: f64) {
+        for v in self.data.iter_mut() {
+            *v *= s;
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

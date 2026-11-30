@@ -23,12 +23,16 @@ impl Tensor {
         let rows = data.len();
         let cols = data[0].len();
         let flat: Vec<f64> = data.into_iter().flatten().collect();
-        Ok(Self { inner: RustTensor::from_vec(rows, cols, flat) })
+        Ok(Self {
+            inner: RustTensor::from_vec(rows, cols, flat),
+        })
     }
 
     #[staticmethod]
     fn zeros(rows: usize, cols: usize) -> Self {
-        Self { inner: RustTensor::zeros([rows, cols]) }
+        Self {
+            inner: RustTensor::zeros([rows, cols]),
+        }
     }
 
     #[getter]
@@ -38,11 +42,17 @@ impl Tensor {
 
     fn tolist(&self) -> Vec<Vec<f64>> {
         let (r, c) = (self.inner.rows(), self.inner.cols());
-        (0..r).map(|i| (0..c).map(|j| self.inner.at(i, j)).collect()).collect()
+        (0..r)
+            .map(|i| (0..c).map(|j| self.inner.at(i, j)).collect())
+            .collect()
     }
 
     fn __repr__(&self) -> String {
-        format!("Tensor(shape=({}, {}))", self.inner.rows(), self.inner.cols())
+        format!(
+            "Tensor(shape=({}, {}))",
+            self.inner.rows(),
+            self.inner.cols()
+        )
     }
 }
 
@@ -55,7 +65,9 @@ pub struct TensorTape {
 impl TensorTape {
     #[new]
     fn new() -> Self {
-        Self { inner: RustTape::new() }
+        Self {
+            inner: RustTape::new(),
+        }
     }
 
     fn leaf(&mut self, data: &Tensor) -> usize {
@@ -78,12 +90,29 @@ impl TensorTape {
         self.inner.softmax_ce(logits, targets)
     }
 
+    fn transpose(&mut self, a: usize) -> usize {
+        self.inner.transpose(a)
+    }
+    fn scale(&mut self, a: usize, factor: f64) -> usize {
+        self.inner.scale(a, factor)
+    }
+    fn softmax(&mut self, a: usize) -> usize {
+        self.inner.softmax(a)
+    }
+    fn sum(&mut self, a: usize) -> usize {
+        self.inner.sum(a)
+    }
+    
     fn data(&self, i: usize) -> Tensor {
-        Tensor { inner: self.inner.data(i).clone() }
+        Tensor {
+            inner: self.inner.data(i).clone(),
+        }
     }
 
     fn grad(&self, i: usize) -> Tensor {
-        Tensor { inner: self.inner.grad(i).clone() }
+        Tensor {
+            inner: self.inner.grad(i).clone(),
+        }
     }
 
     fn zero_grad(&mut self) {
@@ -105,6 +134,10 @@ impl TensorTape {
             TensorOp::Add(_, _) => "Add".into(),
             TensorOp::Tanh(_) => "Tanh".into(),
             TensorOp::SoftmaxCE { .. } => "SoftmaxCE".into(),
+            TensorOp::Transpose(_) => "Transpose".into(),
+            TensorOp::Scale { .. } => "Scale".into(),
+            TensorOp::Softmax(_) => "Softmax".into(),
+            TensorOp::Sum(_) => "Sum".into(),
         }
     }
 }

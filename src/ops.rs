@@ -83,3 +83,85 @@ pub fn softmax_cross_entropy_backward(logits: &Tensor, targets: &[usize], lse: &
 
     grad
 }
+// ===== transpose =====
+pub fn transpose_backward(grad_out: &Tensor) -> Tensor {
+    // d/dA (A^T) = grad^T
+    grad_out.transpose()
+}
+
+// ===== scale =====
+pub fn scale_forward(x: &Tensor, s: f64) -> Tensor {
+    let mut out = x.clone();
+    out.scale_inplace(s);
+    out
+}
+
+pub fn scale_backward(grad_out: &Tensor, s: f64) -> Tensor {
+    let mut g = grad_out.clone();
+    g.scale_inplace(s);
+    g
+}
+
+// ===== softmax (per row, axis=1) =====
+/// 返回 softmax 结果。反向需要前向的 p，所以 forward 把 p 返回给 tape 缓存。
+pub fn softmax_forward(x: &Tensor) -> Tensor {
+    let (r, c) = (x.rows(), x.cols());
+    let mut out = Tensor::zeros([r, c]);
+    for i in 0..r {
+        // 1. max 稳定
+        let mut m = f64::NEG_INFINITY;
+        for j in 0..c {
+            let v = x.at(i, j);
+            if v > m { m = v; }
+        }
+        // 2. sum exp
+        let mut s = 0.0;
+        for j in 0..c {
+            s += (x.at(i, j) - m).exp();
+        }
+        // 3. 归一化
+        for j in 0..c {
+            out.set(i, j, (x.at(i, j) - m).exp() / s);
+        }
+    }
+    out
+}
+
+/// 反向：dL/dx[i,j] = p[i,j] * (g[i,j] - sum_k g[i,k]*p[i,k])
+/// 其中 p 是前向输出（softmax 结果），g 是上游梯度。
+pub fn softmax_backward(p: &Tensor, grad_out: &Tensor) -> Tensor {
+    let (r, c) = (p.rows(), p.cols());
+    let mut g = Tensor::zeros([r, c]);
+    for i in 0..r {
+        // sum_k g[i,k] * p[i,k]
+        let mut dot = 0.0;
+        for j in 0..c {
+            dot += grad_out.at(i, j) * p.at(i, j);
+        }
+        for j in 0..c {
+            let v = p.at(i, j) * (grad_out.at(i, j) - dot);
+            g.set(i, j, v);
+        }
+    }
+    g
+}
+/// 返回 (T, T) 的 mask：上三角（j > i）为 NEG_INFINITY，其余为 0
+pub fn causal_mask(t: usize) -> Tensor {
+    let mut m = Tensor::zeros([t, t]);
+    for i in 0..t {
+        for j in 0..t {
+            if j > i {
+                m.set(i, j, f64::NEG_INFINITY);
+            }
+        }
+    }
+    m
+}
+
+/// 逐元素相加（同 shape），用于 scores + mask
+pub fn add_elementwise(a: &Tensor, b: &Tensor) -> Tensor {
+    assert_eq!(a.shape, b.shape);
+    let mut out = a.clone();
+    out.add_assign(b);
+    out
+}

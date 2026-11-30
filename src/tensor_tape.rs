@@ -1,7 +1,11 @@
+//! 张量级 tape，枚举式算子分派。
+//! 节点创建顺序 = 拓扑序，backward 逆序遍历即可。
+
 use crate::ops::{
-    softmax_cross_entropy_backward,
-    softmax_cross_entropy_forward,
-    tanh_backward,
+    scale_backward, scale_forward,
+    softmax_backward, softmax_forward,
+    softmax_cross_entropy_backward, softmax_cross_entropy_forward,
+    tanh_backward, tanh_forward, transpose_backward,
 };
 use crate::tensor::{matmul, matmul_backward, Tensor};
 
@@ -12,6 +16,10 @@ pub enum TensorOp {
     Add(usize, usize),
     Tanh(usize),
     SoftmaxCE { logits: usize, targets: Vec<usize>, lse: Vec<f64> },
+    Transpose(usize),
+    Scale { input: usize, factor: f64 },
+    Softmax(usize),
+    Sum(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -21,12 +29,15 @@ pub struct TensorNode {
     pub op: TensorOp,
 }
 
+#[derive(Default)]
 pub struct TensorTape {
     pub nodes: Vec<TensorNode>,
 }
 
 impl TensorTape {
-    pub fn new() -> Self { Self { nodes: Vec::new() } }
+    pub fn new() -> Self {
+        Self { nodes: Vec::new() }
+    }
 
     pub fn leaf(&mut self, data: Tensor) -> usize {
         let grad = Tensor::zeros([data.rows(), data.cols()]);
@@ -67,7 +78,7 @@ impl TensorTape {
     }
 
     pub fn tanh(&mut self, a: usize) -> usize {
-        let y = crate::ops::tanh_forward(&self.nodes[a].data);
+        let y = tanh_forward(&self.nodes[a].data);
         let grad = Tensor::zeros([y.rows(), y.cols()]);
         self.nodes.push(TensorNode { data: y, grad, op: TensorOp::Tanh(a) });
         self.nodes.len() - 1
@@ -84,8 +95,45 @@ impl TensorTape {
         self.nodes.len() - 1
     }
 
-    pub fn data(&self, i: usize) -> &Tensor { &self.nodes[i].data }
-    pub fn grad(&self, i: usize) -> &Tensor { &self.nodes[i].grad }
+    pub fn transpose(&mut self, a: usize) -> usize {
+        let t = self.nodes[a].data.transpose();
+        let grad = Tensor::zeros([t.rows(), t.cols()]);
+        self.nodes.push(TensorNode { data: t, grad, op: TensorOp::Transpose(a) });
+        self.nodes.len() - 1
+    }
+
+    pub fn scale(&mut self, a: usize, factor: f64) -> usize {
+        let t = scale_forward(&self.nodes[a].data, factor);
+        let grad = Tensor::zeros([t.rows(), t.cols()]);
+        self.nodes.push(TensorNode {
+            data: t, grad,
+            op: TensorOp::Scale { input: a, factor },
+        });
+        self.nodes.len() - 1
+    }
+
+    pub fn softmax(&mut self, a: usize) -> usize {
+        let p = softmax_forward(&self.nodes[a].data);
+        let grad = Tensor::zeros([p.rows(), p.cols()]);
+        self.nodes.push(TensorNode { data: p, grad, op: TensorOp::Softmax(a) });
+        self.nodes.len() - 1
+    }
+
+    pub fn sum(&mut self, a: usize) -> usize {
+        let total: f64 = self.nodes[a].data.data.iter().sum();
+        let data = Tensor::from_vec(1, 1, vec![total]);
+        let grad = Tensor::zeros([1, 1]);
+        self.nodes.push(TensorNode { data, grad, op: TensorOp::Sum(a) });
+        self.nodes.len() - 1
+    }
+
+    pub fn data(&self, i: usize) -> &Tensor {
+        &self.nodes[i].data
+    }
+
+    pub fn grad(&self, i: usize) -> &Tensor {
+        &self.nodes[i].grad
+    }
 
     pub fn zero_grad(&mut self) {
         for n in &mut self.nodes {
@@ -97,20 +145,15 @@ impl TensorTape {
         assert_eq!(self.nodes[root].data.data.len(), 1, "backward 只接受标量根");
         self.nodes[root].grad.data[0] = 1.0;
 
-        // 逆序：节点创建顺序 = 拓扑序
         for i in (0..self.nodes.len()).rev() {
-            // 梯度为 0 就跳过（对本步无贡献）
-            if self.nodes[i].grad.data.iter().all(|&g| g == 0.0) { continue; }
+            if self.nodes[i].grad.data.iter().all(|&g| g == 0.0) {
+                continue;
+            }
 
-            // 先把 op clone 出来（Clone，避免借用冲突）
             let op = self.nodes[i].op.clone();
             let upstream = self.nodes[i].grad.clone();
 
             match op {
-                TensorOp::Tanh(a) => {
-                    let g = tanh_backward(&self.nodes[i].data, &upstream);
-                    self.nodes[a].grad.add_assign(&g);
-                }
                 TensorOp::Leaf => {}
                 TensorOp::MatMul(a, b) => {
                     let (ga, gb) = matmul_backward(
@@ -137,15 +180,39 @@ impl TensorTape {
                     self.nodes[a].grad.add_assign(&ga);
                     self.nodes[b].grad.add_assign(&gb);
                 }
+                TensorOp::Tanh(a) => {
+                    let g = tanh_backward(&self.nodes[i].data, &upstream);
+                    self.nodes[a].grad.add_assign(&g);
+                }
                 TensorOp::SoftmaxCE { logits, targets, lse } => {
-                    let g = upstream.data[0];        // 标量 1.0
+                    let g = upstream.data[0];
                     let mut grad_logits =
                         softmax_cross_entropy_backward(&self.nodes[logits].data, &targets, &lse);
-                    // 链式法则：上游是标量 g，逐元素乘
                     for v in grad_logits.data.iter_mut() {
                         *v *= g;
                     }
                     self.nodes[logits].grad.add_assign(&grad_logits);
+                }
+                TensorOp::Transpose(a) => {
+                    let g = transpose_backward(&upstream);
+                    self.nodes[a].grad.add_assign(&g);
+                }
+                TensorOp::Scale { input, factor } => {
+                    let g = scale_backward(&upstream, factor);
+                    self.nodes[input].grad.add_assign(&g);
+                }
+                TensorOp::Softmax(a) => {
+                    let g = softmax_backward(&self.nodes[i].data, &upstream);
+                    self.nodes[a].grad.add_assign(&g);
+                }
+                TensorOp::Sum(a) => {
+                    let g = upstream.data[0];
+                    let shape = self.nodes[a].data.shape.clone();
+                    let mut grad = Tensor::zeros([shape[0], shape[1]]);
+                    for v in grad.data.iter_mut() {
+                        *v = g;
+                    }
+                    self.nodes[a].grad.add_assign(&grad);
                 }
             }
         }
