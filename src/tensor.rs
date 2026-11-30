@@ -131,6 +131,19 @@ impl Tensor {
             *a += b;
         }
     }
+    pub fn gather_rows(&self, tokens: &[usize]) -> Tensor {
+        let (v, d) = (self.rows(), self.cols());
+        let t = tokens.len();
+        let mut out = Tensor::zeros([t, d]);
+        for i in 0..t {
+            let row = tokens[i];
+            assert!(row < v, "token {} out of range [0,{})", row, v);
+            for j in 0..d {
+                out.set(i, j, self.at(row, j));
+            }
+        }
+        out
+    }
 }
 
 /// (m,n) @ (n,p) -> (m,p)

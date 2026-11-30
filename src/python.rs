@@ -114,6 +114,9 @@ impl TensorTape {
             inner: self.inner.grad(i).clone(),
         }
     }
+    fn gather_rows(&mut self, table: usize, tokens: Vec<usize>) -> usize {
+        self.inner.gather_rows(table, &tokens)
+    }
 
     fn zero_grad(&mut self) {
         self.inner.zero_grad()
@@ -142,7 +145,7 @@ impl TensorTape {
             TensorOp::Relu(_) => "Relu".into(),
             TensorOp::SplitCols { .. } => "SplitCols".into(),
             TensorOp::ConcatCols(_) => "ConcatCols".into(),
-            
+            TensorOp::GatherRows { .. } => "GatherRows".into(),
         }
     }
 }

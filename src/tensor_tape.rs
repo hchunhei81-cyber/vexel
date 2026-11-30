@@ -41,6 +41,10 @@ pub enum TensorOp {
     },
     ConcatCols(Vec<usize>),
     Relu(usize),
+    GatherRows {
+        table: usize,
+        tokens: Vec<usize>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -327,6 +331,11 @@ impl TensorTape {
                         self.nodes[p].grad.add_assign(&g);
                     }
                 }
+                TensorOp::GatherRows { table, tokens } => {
+                    let vocab = self.nodes[table].data.rows();
+                    let g = crate::ops::gather_rows_backward(&upstream, &tokens, vocab);
+                    self.nodes[table].grad.add_assign(&g);
+                }
             }
         }
     }
@@ -387,6 +396,16 @@ impl TensorTape {
             data: out,
             grad,
             op: TensorOp::ConcatCols(parts),
+        });
+        self.nodes.len() - 1
+    }
+    pub fn gather_rows(&mut self, table: usize, tokens: &[usize]) -> usize {
+        let out = self.nodes[table].data.gather_rows(&tokens);
+        let grad = Tensor::zeros([out.rows(), out.cols()]);
+        self.nodes.push(TensorNode {
+            data: out,
+            grad,
+            op: TensorOp::GatherRows { table, tokens: tokens.to_vec() },
         });
         self.nodes.len() - 1
     }

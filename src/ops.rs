@@ -292,3 +292,18 @@ pub fn relu_backward(x: &Tensor, grad_out: &Tensor) -> Tensor {
     }
     g
 }
+/// gather 的反向：scatter_add。
+/// grad_embed[tokens[i], :] += grad_out[i, :]
+pub fn gather_rows_backward(
+    grad_out: &Tensor, tokens: &[usize], vocab: usize,
+) -> Tensor {
+    let d = grad_out.cols();
+    let mut g = Tensor::zeros([vocab, d]);
+    for (i, &row) in tokens.iter().enumerate() {
+        for j in 0..d {
+            let cur = g.at(row, j);
+            g.set(row, j, cur + grad_out.at(i, j));
+        }
+    }
+    g
+}
