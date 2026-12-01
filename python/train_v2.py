@@ -19,18 +19,19 @@ def get_lr(step, warmup_steps, max_steps, max_lr, min_lr):
 def main():
     # 数据混合：shakespeare 60%, 中文 30%, 代码 10%
     data_paths = [
-        ("../data/shakespeare.txt", 0.8),
-        ("../data/zh_prose.txt", 0.1),
-        ("../data/code.txt", 0.1),
+        ("../data/code_all.txt", 0.4),
+        ("../data/distill/code_sft.txt", 0.4),
+        ("../data/tinystories.txt", 0.1),
+        ("../data/knowledge_sft.txt", 0.1),
     ]
     ds = MixedDataset(data_paths)
     tok = ds.tok
 
     cfg = GPTConfig(
         vocab=tok.vocab_size,
-        seq_len=128,
-        d_model=512,
-        n_layers=8,
+        seq_len=256,
+        d_model=256,
+        n_layers=6,
         n_heads=8,
         ffn_mult=4,
     )
@@ -50,13 +51,13 @@ def main():
     ], lr=1e-3, betas=(0.9, 0.95))
 
     batch_size = 8
-    max_steps = 5000
-    warmup_steps = 500
+    max_steps = 4000
+    warmup_steps = 300
     max_lr = 1e-3
     min_lr = 1e-4
     grad_clip = 1.0
 
-    prompt = tok.encode("ROMEO:")
+    prompt = tok.encode("### 代码\ndef train(\n### 补全\n")
     prompt_t = torch.tensor([prompt], dtype=torch.long, device=device)
     t0 = time.time()
 

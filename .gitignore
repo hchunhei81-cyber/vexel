@@ -4,3 +4,4 @@
 *.so
 *.pyc
 data/
+*.pt
