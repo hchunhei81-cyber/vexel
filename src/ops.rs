@@ -307,3 +307,7 @@ pub fn gather_rows_backward(
     }
     g
 }
+pub fn layernorm_forward_plain(x: &Tensor, gamma: &Tensor, beta: &Tensor, eps: f64) -> Tensor {
+    let (y, _, _, _) = layernorm_forward(x, gamma, beta, eps);
+    y
+}
