@@ -1,6 +1,6 @@
 const state = {
   lang: "en",
-  theme: "dark",
+  theme: "light",
 };
 
 const translations = {
@@ -338,7 +338,7 @@ const toast = document.getElementById("toast");
 
 function applyTheme() {
   const isLight = state.theme === "light";
-  document.body.classList.toggle("light-mode", isLight);
+  document.body.classList.toggle("dark-mode", !isLight);
   themeToggle.textContent = translations[state.lang][
     isLight ? "theme-dark" : "theme-light"
   ];
@@ -347,7 +347,7 @@ function applyTheme() {
     translations[state.lang][isLight ? "theme-to-dark" : "theme-to-light"],
   );
   document.querySelector('meta[name="theme-color"]').content =
-    isLight ? "#ffffff" : "#080808";
+    isLight ? "#f6f2e9" : "#191815";
 }
 
 function updateFeatureCount() {
