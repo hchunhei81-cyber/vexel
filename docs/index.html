@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Vexel - From-scratch language model lab</title>
+  <meta name="description" content="Explore Vexel, a compact Rust and Python language-model learning project.">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <nav class="nav-inner" aria-label="Main navigation" data-i18n-aria="main-navigation">
+      <a class="brand-link" href="#top" aria-label="Vexel home">
+        <span>Vexel</span>
+        <span class="brand-badge">LM LAB</span>
+      </a>
+
+      <div class="nav-menu" id="nav-menu">
+        <a href="#overview" class="is-active" data-i18n="nav-overview">Overview</a>
+        <a href="#workflow" data-i18n="nav-workflow">Workflow</a>
+        <a href="#features" data-i18n="nav-features">Features</a>
+        <a href="#architecture" data-i18n="nav-architecture">Architecture</a>
+        <a href="#quickstart" class="nav-pill" data-i18n="nav-quickstart">Quick start</a>
+      </div>
+
+      <div class="nav-actions">
+        <button class="lang-switch" id="lang-switch" type="button" aria-label="Switch to Chinese">中</button>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode">Light</button>
+        <button class="mobile-trigger" id="mobile-trigger" type="button" aria-label="Open navigation" aria-expanded="false" data-i18n-aria="mobile-menu-label">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero-section">
+      <div>
+        <div class="ai-disclaimer" data-i18n="disclaimer">
+          Experimental model lab - outputs may be incoherent or factually inaccurate.
+        </div>
+        <div class="release-pill">
+          <span>Rust + Python</span>
+          <span>/</span>
+          <span data-i18n="from-scratch">From scratch</span>
+        </div>
+        <p class="hero-kicker" data-i18n="kicker">Language model systems lab</p>
+        <h1 class="hero-title"><span class="hero-title-plain" data-i18n="hero-title-first">Build less.</span><br><span data-i18n="hero-title-second">Understand more.</span></h1>
+        <p class="hero-desc" data-i18n="hero-desc">
+          Vexel is a compact language-model project for learning tensor math, reverse-mode
+          autograd, GPT architecture, training, export, and Rust inference end to end.
+        </p>
+        <div class="hero-cta-row">
+          <a class="btn btn-primary" href="#quickstart" data-i18n="cta-start">Start building</a>
+          <a class="btn" href="https://github.com/hchunhei81-cyber/vexel" target="_blank" rel="noreferrer" data-i18n="cta-source">View source</a>
+        </div>
+        <div class="hero-tags">
+          <span><b>6.85M</b> <span data-i18n="metric-params">params</span></span>
+          <span><b>2D</b> <span data-i18n="metric-tensors">tensors</span></span>
+          <span><b>1</b> <span data-i18n="metric-tape">tape</span></span>
+        </div>
+      </div>
+
+      <div class="panel-box terminal-window" aria-label="Tensor autograd example" data-i18n-aria="terminal-example-label">
+        <div class="terminal-topbar">
+          <div class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          <span class="terminal-status-badge">python / vexel</span>
+        </div>
+        <pre class="terminal-body"><span class="term-muted">$</span> <span class="term-white">python</span>
+
+<span class="term-purple">&gt;&gt;&gt;</span> import vexel
+<span class="term-purple">&gt;&gt;&gt;</span> x = vexel.Tensor([[1.0, 2.0],
+...                 [3.0, 4.0]])
+<span class="term-purple">&gt;&gt;&gt;</span> tape = vexel.TensorTape()
+<span class="term-purple">&gt;&gt;&gt;</span> node = tape.leaf(x)
+<span class="term-purple">&gt;&gt;&gt;</span> tape.backward(node)
+
+<span class="term-muted"># gradients remain explicit</span>
+<span class="term-white">[[1.0, 1.0],
+ [1.0, 1.0]]</span></pre>
+        <div class="terminal-footbar">
+          <span>TensorTape</span>
+          <span>ROW-MAJOR / 2D</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="metrics-strip" aria-label="Project metrics" data-i18n-aria="metrics-label">
+      <div class="metrics-grid">
+        <div class="metric-cell"><strong>Rust</strong><span data-i18n="metric-rust">tensor core</span></div>
+        <div class="metric-cell"><strong>PyO3</strong><span data-i18n="metric-python">Python bridge</span></div>
+        <div class="metric-cell"><strong>BPE</strong><span data-i18n="metric-bpe">subword data</span></div>
+        <div class="metric-cell"><strong>JSON</strong><span data-i18n="metric-json">weight export</span></div>
+      </div>
+    </section>
+
+    <section class="page-section" id="overview">
+      <div class="section-head">
+        <p class="section-kicker" data-i18n="overview-kicker">01 / overview</p>
+        <h2 data-i18n="overview-title">Three runtimes. One learning path.</h2>
+        <p data-i18n="overview-desc">Compare the implementation surfaces and follow one concept without hiding the mechanics behind a framework.</p>
+      </div>
+
+      <div class="comparison-table-wrap">
+        <table class="comparison-table">
+          <thead>
+            <tr><th data-i18n="table-surface">Surface</th><th data-i18n="table-role">Role</th><th data-i18n="table-implementation">Implementation</th><th data-i18n="table-best">Best for</th></tr>
+          </thead>
+          <tbody>
+            <tr><td data-i18n="table-rust">Rust core</td><td data-i18n="table-rust-role">Tensor and autograd engine</td><td data-i18n="table-rust-impl">2D row-major storage, tape nodes, operators</td><td data-i18n="table-rust-best">Understanding layout and gradients</td></tr>
+            <tr><td data-i18n="table-python">Python API</td><td data-i18n="table-python-role">Interactive experiment layer</td><td data-i18n="table-python-impl">PyO3 binding for Tensor and TensorTape</td><td data-i18n="table-python-best">Fast debugging and small demos</td></tr>
+            <tr><td>PyTorch</td><td data-i18n="table-torch-role">Practical training</td><td data-i18n="table-torch-impl">Character and BPE GPT loops</td><td data-i18n="table-torch-best">Datasets, checkpoints, generation</td></tr>
+            <tr><td data-i18n="table-inference">Rust inference</td><td data-i18n="table-inference-role">Portable forward pass</td><td data-i18n="table-inference-impl">Exported JSON weights and GPT forward code</td><td data-i18n="table-inference-best">Inspecting deployment mechanics</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section-band" id="workflow">
+      <div class="section-inner">
+        <div class="section-head">
+          <p class="section-kicker" data-i18n="workflow-kicker">02 / workflow</p>
+          <h2 data-i18n="workflow-title">From text to generated tokens</h2>
+          <p data-i18n="workflow-desc">The shortest complete path, kept visible at every stage.</p>
+        </div>
+        <div class="flow-grid">
+          <article class="flow-card">
+            <div class="flow-top"><span class="flow-num">01</span><span class="flow-chip" data-i18n="flow-prepare">prepare</span></div>
+            <div><h3 data-i18n="flow-corpus">Corpus</h3><p data-i18n="flow-corpus-desc">Collect character or domain-mixed training text.</p></div>
+            <code class="flow-cmd">data/*.txt</code>
+          </article>
+          <article class="flow-card">
+            <div class="flow-top"><span class="flow-num">02</span><span class="flow-chip" data-i18n="flow-encode">encode</span></div>
+            <div><h3 data-i18n="flow-tokenizer">Tokenizer</h3><p data-i18n="flow-tokenizer-desc">Character IDs or learned byte-pair merges.</p></div>
+            <code class="flow-cmd">bpe.py</code>
+          </article>
+          <article class="flow-card is-highlighted">
+            <div class="flow-top"><span class="flow-num">03</span><span class="flow-chip" data-i18n="flow-train">train</span></div>
+            <div><h3>GPT</h3><p data-i18n="flow-gpt-desc">Run attention, norms, ReLU, and backward passes.</p></div>
+            <code class="flow-cmd">train_bpe_gpt.py</code>
+          </article>
+          <article class="flow-card">
+            <div class="flow-top"><span class="flow-num">04</span><span class="flow-chip" data-i18n="flow-export">export</span></div>
+            <div><h3 data-i18n="flow-inference">Inference</h3><p data-i18n="flow-inference-desc">Convert weights and run the Rust forward pass.</p></div>
+            <code class="flow-cmd">export_to_json.py</code>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="features">
+      <div class="section-head">
+        <p class="section-kicker" data-i18n="features-kicker">03 / features</p>
+        <h2 data-i18n="features-title">Mechanisms you can inspect</h2>
+        <p data-i18n="features-desc">Search the implemented systems and jump into the code that owns them.</p>
+      </div>
+      <div class="feature-bar">
+        <input class="feature-search" id="feature-search" type="search" placeholder="Search capabilities..." aria-label="Search capabilities" data-i18n-placeholder="search-placeholder" data-i18n-aria="search-label">
+        <span class="feature-count" id="feature-count" data-count="6">6 modules</span>
+      </div>
+      <div class="feature-grid" id="feature-grid">
+        <article class="feature-item" data-search="tensor matrix math row-major shapes broadcasting">
+          <div><span class="feature-index">SYS / 01</span><h3 data-i18n="feature-tensor-title">2D Tensor Engine</h3><p data-i18n="feature-tensor-desc">Row-major storage with matmul, transpose, scale, sum, split, concat, ReLU, and softmax.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-rust">RUST CORE</span>
+        </article>
+        <article class="feature-item" data-search="autograd tape backward gradient reverse mode">
+          <div><span class="feature-index">SYS / 02</span><h3 data-i18n="feature-autograd-title">Reverse Autograd</h3><p data-i18n="feature-autograd-desc">Tape-based gradient tracing makes every recorded operator and gradient inspectable.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-tape">TENSOR TAPE</span>
+        </article>
+        <article class="feature-item" data-search="transformer attention causal embedding layernorm relu">
+          <div><span class="feature-index">SYS / 03</span><h3 data-i18n="feature-gpt-title">GPT Forward Pass</h3><p data-i18n="feature-gpt-desc">Causal attention, embeddings, pre-norm blocks, ReLU MLP, and final LM logits.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-architecture">ARCHITECTURE</span>
+        </article>
+        <article class="feature-item" data-search="pyo3 python bindings maturin tensor tape">
+          <div><span class="feature-index">SYS / 04</span><h3 data-i18n="feature-python-title">Python Bridge</h3><p data-i18n="feature-python-desc">PyO3 classes exchange two-dimensional nested lists through a small, explicit API.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-python">MATURE / PYO3</span>
+        </article>
+        <article class="feature-item" data-search="bpe byte pair tokenizer dataset checkpoint pytorch">
+          <div><span class="feature-index">SYS / 05</span><h3 data-i18n="feature-bpe-title">BPE Training</h3><p data-i18n="feature-bpe-desc">Corpus preparation, subword vocabulary, mixed-domain data, and checkpoint tracking.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-pytorch">PYTORCH</span>
+        </article>
+        <article class="feature-item" data-search="json weights inference rust export chat flask mps">
+          <div><span class="feature-index">SYS / 06</span><h3 data-i18n="feature-export-title">Export and Chat</h3><p data-i18n="feature-export-desc">JSON weight export, Rust forward inference, and a limited Flask completion demo.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-demo">DEMO</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="section-band" id="architecture">
+      <div class="section-inner">
+        <div class="section-head">
+          <p class="section-kicker" data-i18n="architecture-kicker">04 / architecture</p>
+          <h2 data-i18n="architecture-title">Trace the system</h2>
+          <p data-i18n="architecture-desc">Select a layer to inspect its role and owned components.</p>
+        </div>
+        <div class="arch-layout">
+          <div class="arch-stack" id="arch-stack">
+            <button class="arch-btn is-selected" type="button" data-arch="tensor">
+              <div><small data-i18n="arch-tensor-label">01 / foundation</small><strong data-i18n="arch-tensor-title">Tensor + Tape</strong></div><span>src/tensor.rs</span>
+            </button>
+            <button class="arch-btn" type="button" data-arch="attention">
+              <div><small data-i18n="arch-attention-label">02 / model core</small><strong data-i18n="arch-attention-title">Attention + GPT</strong></div><span>src/attention.rs</span>
+            </button>
+            <button class="arch-btn" type="button" data-arch="python">
+              <div><small data-i18n="arch-python-label">03 / interface</small><strong data-i18n="arch-python-title">PyO3 + Training</strong></div><span>python/</span>
+            </button>
+            <button class="arch-btn" type="button" data-arch="inference">
+              <div><small data-i18n="arch-inference-label">04 / deployment</small><strong data-i18n="arch-inference-title">Export + Inference</strong></div><span>data/*.json</span>
+            </button>
+          </div>
+          <article class="arch-detail-card" id="arch-detail" aria-live="polite"></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="quickstart">
+      <div class="quickstart-card">
+        <div>
+          <p class="section-kicker" data-i18n="quickstart-kicker">05 / quick start</p>
+          <h2 data-i18n="quickstart-title">Run the learning loop.</h2>
+          <p data-i18n="quickstart-desc">Build the native module, run the tests, and then open the smallest pieces of the implementation.</p>
+        </div>
+        <div class="cmd-stack">
+          <div class="cmd-row"><code>cargo test</code><button class="copy-action" type="button" data-copy="cargo test" data-i18n="copy">Copy</button></div>
+          <div class="cmd-row"><code>python3 -m maturin develop --release</code><button class="copy-action" type="button" data-copy="python3 -m maturin develop --release" data-i18n="copy">Copy</button></div>
+          <div class="cmd-row"><code>cd python &amp;&amp; python3 web_server.py</code><button class="copy-action" type="button" data-copy="cd python &amp;&amp; python3 web_server.py" data-i18n="copy">Copy</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="roadmap">
+      <div class="section-head">
+        <p class="section-kicker" data-i18n="status-kicker">06 / status</p>
+        <h2 data-i18n="status-title">What is working now</h2>
+      </div>
+      <div class="roadmap-list">
+        <article class="roadmap-row is-done">
+          <div><small data-i18n="status-core-label">CORE</small><h3 data-i18n="status-core-title">Tensor operations and autograd</h3><p data-i18n="status-core-desc">Usable 2D storage, operators, tape nodes, and gradient checks.</p></div>
+          <span class="roadmap-badge" data-i18n="available">available</span>
+        </article>
+        <article class="roadmap-row is-done">
+          <div><small data-i18n="status-training-label">TRAINING</small><h3 data-i18n="status-training-title">Character and BPE GPT</h3><p data-i18n="status-training-desc">PyTorch training paths for character and mixed-domain corpora.</p></div>
+          <span class="roadmap-badge" data-i18n="available">available</span>
+        </article>
+        <article class="roadmap-row">
+          <div><small data-i18n="status-quality-label">QUALITY</small><h3 data-i18n="status-quality-title">Production readiness</h3><p data-i18n="status-quality-desc">Educational-scale only; not optimized for large models or factual reliability.</p></div>
+          <span class="roadmap-badge" data-i18n="not-planned">not planned</span>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span><strong class="footer-brand">Vexel</strong> <span data-i18n="footer-tagline">/ from-scratch learning systems</span></span>
+      <div class="footer-links">
+        <a href="../README.md" data-i18n="footer-readme">README</a>
+        <a href="https://github.com/hchunhei81-cyber/vexel" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="#top" data-i18n="footer-top">Top</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast-banner" id="toast" role="status" aria-live="polite" data-i18n="copied">Copied to clipboard</div>
+  <script src="./main.js"></script>
+</body>
+</html>
