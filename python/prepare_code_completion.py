@@ -17,7 +17,7 @@ for name in ['local', 'github']:
         text = f.read()
     samples = make_completion_samples(text)
     random.shuffle(samples)
-    # 取前 2000 条（避免太大）
+    # Take the first 2,000 entries to keep the file size manageable.
     samples = samples[:2000]
     with open(f'data/code_{name}_completion.txt', 'w') as out:
         out.write('\n'.join(samples))

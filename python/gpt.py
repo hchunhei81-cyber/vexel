@@ -71,7 +71,7 @@ def forward(tape, tokens, params, cfg):
     pos = tape.gather_rows(pos_table, list(range(T)))
     x = tape.add(x, pos)
 
-    # N 层 block
+    # N transformer blocks.
     for i in range(cfg.n_layers):
         p = f"layer{i}."
         # --- attention ---
@@ -143,7 +143,7 @@ def generate(params, cfg, prompt_tokens, max_new=20, temperature=1.0):
         logits_idx, _ = forward(tape, ctx, params, cfg)
         logits = tape.data(logits_idx).tolist()
         last = logits[-1]  # (vocab,)
-        # 贪心
+        # Greedy decoding.
         next_tok = max(range(cfg.vocab), key=lambda j: last[j])
         tokens.append(next_tok)
     return tokens

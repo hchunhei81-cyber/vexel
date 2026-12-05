@@ -46,7 +46,8 @@ fn softmax_ce_finite_diff() {
 
 #[test]
 fn softmax_ce_rows_sum_to_zero_grad() {
-    // 理论上：每个样本的 grad 对类别求和 = 0（softmax 加和为 1，减 onehot 加和为 0）
+    // The gradient summed across classes is 0 for each sample:
+    // softmax sums to 1, and the one-hot target also sums to 1.
     let (b, c) = (3, 6);
     let logits = random_logits(b, c, 42);
     let targets = vec![2, 0, 5];
@@ -66,7 +67,7 @@ fn softmax_ce_rows_sum_to_zero_grad() {
 
 #[test]
 fn softmax_ce_numerical_stability() {
-    // logits 很大，直接 exp 会溢出，验证 m 减法稳定
+    // Large logits overflow when exponentiated directly; verify stability from subtracting m.
     let logits = Tensor::from_vec(2, 3, vec![1000.0, 0.0, -1000.0, -500.0, 500.0, 0.0]);
     let targets = vec![0, 1];
 
@@ -75,8 +76,9 @@ fn softmax_ce_numerical_stability() {
     assert!(loss >= 0.0, "loss must be non-negative, got {}", loss);
     assert!(loss < 1.0, "loss too large: {}", loss);
 
-    // 手算对照：sample 0 的 loss ≈ log(1 + exp(-1000) + exp(-2000)) - 0 ≈ 0
-    // sample 1 的 loss ≈ log(exp(-1000) + 1 + exp(-500)) - 500 ≈ 500 - 500 = 0
+    // Hand-computed reference:
+    // sample 0 loss ≈ log(1 + exp(-1000) + exp(-2000)) - 0 ≈ 0.
+    // sample 1 loss ≈ log(exp(-1000) + 1 + exp(-500)) - 500 ≈ 500 - 500 = 0.
     assert!(loss < 1.0, "loss too large: {}", loss);
 }
 
@@ -88,7 +90,7 @@ fn softmax_ce_perfect_prediction() {
     ]);
     let targets = vec![0, 1];
     let (loss, _) = softmax_cross_entropy_forward(&logits, &targets);
-    // 每样本 loss = ln(1 + 2·e^-10) ≈ 2·e^-10 ≈ 9.08e-5
+    // Loss per sample = ln(1 + 2·e^-10) ≈ 2·e^-10 ≈ 9.08e-5.
     assert!(loss > 9.0e-5 && loss < 9.2e-5,
         "loss should be ~9.08e-5, got {:e}", loss);
 }

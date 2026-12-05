@@ -24,7 +24,7 @@ with open(OUT, "a", encoding="utf-8") as f:
                 "model": MODEL,
                 "messages": [{"role": "user", "content": p["prompt"]}],
                 "stream": False,
-                "options": {"temperature": 0.3, "num_ctx": 2048}   # 降到 2048
+                "options": {"temperature": 0.3, "num_ctx": 2048}                   # Reduce the value to 2048.
             }, timeout=300)
             data = r.json()
             if "message" not in data:

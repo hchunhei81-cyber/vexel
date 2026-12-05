@@ -1,5 +1,6 @@
-//! PyO3 绑定。最小暴露：Tensor（只读数据 + shape）、TensorTape（算子 + backward）。
-//! Day 4 不做 numpy 零拷贝，Python 侧用 tolist() / Tensor(list_of_lists) 互转。
+//! PyO3 bindings with a minimal API: `Tensor` (read-only data and shape) and
+//! `TensorTape` (operators and backward pass).
+//! No zero-copy NumPy support; Python values are converted with `tolist()` and `Tensor(list_of_lists)`.
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

@@ -11,7 +11,7 @@ def grad_check(f, xs, eps=1e-6, tol=1e-5):
     for i in range(len(xs)):
         xp = xs.copy(); xp[i] += eps
         xm = xs.copy(); xm[i] -= eps
-        # 数值版每次重建图，避免污染第一次的 grad
+        # Rebuild the graph for each numerical estimate to avoid reusing gradients from the first pass.
         fp = f([Value(v) for v in xp]).data
         fm = f([Value(v) for v in xm]).data
         num = (fp - fm) / (2 * eps)

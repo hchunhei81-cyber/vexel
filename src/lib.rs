@@ -87,16 +87,16 @@ impl Tape {
 
     pub fn backward(&mut self, root: usize) {
         self.nodes[root].grad = 1.0;
-        // 逆序遍历：节点创建顺序 = 拓扑序
+        // Traverse in reverse: nodes are created in topological order.
         for i in (0..self.nodes.len()).rev() {
             let g = self.nodes[i].grad;
             if g == 0.0 {
                 continue;
-            } // 稀疏图剪枝，小图无所谓
+            } // Prune sparse graphs; this is inexpensive for small graphs.
             match self.nodes[i].op {
                 Op::Leaf => {}
                 Op::Add(a, b) => {
-                    self.nodes[a].grad += g; // 借用规则：先读 op(已 Copy)，再写
+                    self.nodes[a].grad += g; // Read the copied op before writing, to satisfy borrowing rules.
                     self.nodes[b].grad += g;
                 }
                 Op::Mul(a, b) => {

@@ -7,15 +7,15 @@ class Value:
     def __init__(self, data, _children=(), _op=""):
         self.data = float(data)
         self.grad = 0.0
-        self._prev = _children          # tuple，允许重复：x + x 要传播两次
+        self._prev = _children                  # Use a tuple that allows duplicates: x + x must propagate twice.
         self._op = _op
-        self._backward = lambda: None   # 叶子节点无操作
+        self._backward = lambda: None           # Leaf nodes have no backward operation.
 
     def __add__(self, other):
         other = other if isinstance(other, Value) else Value(other)
         out = Value(self.data + other.data, (self, other), "+")
         def _backward():
-            self.grad  += out.grad      # += 而不是 =：同一节点多路径必须累加
+            self.grad  += out.grad                  # Use += instead of =: gradients from multiple paths to the same node must accumulate.
             other.grad += out.grad
         out._backward = _backward
         return out
@@ -24,7 +24,7 @@ class Value:
         other = other if isinstance(other, Value) else Value(other)
         out = Value(self.data * other.data, (self, other), "*")
         def _backward():
-            self.grad  += out.grad * other.data   # 局部导数乘上游梯度
+            self.grad  += out.grad * other.data               # Multiply the local derivative by the upstream gradient.
             other.grad += out.grad * self.data
         out._backward = _backward
         return out
@@ -51,10 +51,10 @@ class Value:
     def __rmul__(self, o): return self * o
 
     def backward(self):
-        # 拓扑排序：先子后父，反向时父先子后
+        # Topological order: children before parents, so reverse traversal visits parents first.
         topo, visited = [], set()
         def build(v):
-            if v not in visited:          # 默认 hash 基于 id，identity 去重
+            if v not in visited:                      # The default hash uses id, so identity is used for deduplication.
                 visited.add(v)
                 for c in v._prev:
                     build(c)

@@ -1,9 +1,9 @@
-//! 最小 2D 张量。故意不做 stride/broadcast/view，
-//! 全部按 row-major 连续存储，shape 只做合法性检查。
+//! Minimal 2D tensor. Strides, broadcasting, and views are intentionally unsupported.
+//! Data is stored contiguously in row-major order; only shape validity is checked.
 
 impl Tensor {
-    /// 把 (1, C) 扩成 (B, C)；(B, C) -> (B, C) 原样返回
-    /// 只支持第一维广播，够用
+    /// Expands `(1, C)` to `(B, C)`; returns `(B, C)` unchanged.
+    /// Only broadcasting along the first dimension is supported.
     pub fn broadcast_to(&self, rows: usize, cols: usize) -> Tensor {
         assert_eq!(self.cols(), cols, "broadcast cols mismatch");
         if self.rows() == rows {
@@ -17,7 +17,7 @@ impl Tensor {
         Tensor::from_vec(rows, cols, data)
     }
 
-    /// 沿第 0 维求和，(B, C) -> (1, C)
+    /// Sums along dimension 0: `(B, C) -> (1, C)`.
     pub fn sum_rows(&self) -> Tensor {
         let (b, c) = (self.rows(), self.cols());
         let mut out = Tensor::zeros([1, c]);
@@ -64,7 +64,7 @@ impl Tensor {
             .collect()
     }
 
-    /// H 个 (T, D/H) -> (T, D)，按列拼
+    /// Concatenates `H` tensors of shape `(T, D/H)` by columns into `(T, D)`.
     pub fn concat_cols(parts: &[Tensor]) -> Tensor {
         let h = parts.len();
         let t = parts[0].rows();
@@ -87,7 +87,7 @@ impl Tensor {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tensor {
     pub data: Vec<f64>,
-    pub shape: Vec<usize>, // 目前只支持 [rows, cols]
+    pub shape: Vec<usize>, // Currently supports only [rows, cols].
 }
 
 impl Tensor {
@@ -121,7 +121,7 @@ impl Tensor {
 
     #[inline]
     pub fn set(&mut self, i: usize, j: usize, v: f64) {
-        let cols = self.cols(); // 先取，结束不可变借用
+        let cols = self.cols(); // Read the column count before ending the immutable borrow.
         self.data[i * cols + j] = v;
     }
 
@@ -152,14 +152,14 @@ pub fn matmul(a: &Tensor, b: &Tensor) -> Tensor {
     let (m, n, p) = (a.rows(), a.cols(), b.cols());
     let mut out = Tensor::zeros([m, p]);
 
-    // 朴素 ikj 顺序：内层沿 k 走，a 的行连续、b 的列跨步，
-    // 先不优化，Day 4 再上 blocking / SIMD
+    // Naive ikj order: the inner loop walks k, with contiguous rows in a and strided columns in b.
+    // Leave it unoptimized for now; blocking and SIMD can be added later.
     for i in 0..m {
         for k in 0..n {
             let aik = a.at(i, k);
             if aik == 0.0 {
                 continue;
-            } // 稀疏剪枝，小矩阵也有效
+            } // Skip sparse entries; this also helps for small matrices.
             let b_row = &b.data[k * p..(k + 1) * p];
             let out_row = &mut out.data[i * p..(i + 1) * p];
             for j in 0..p {

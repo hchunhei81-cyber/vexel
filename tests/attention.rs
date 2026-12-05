@@ -12,10 +12,10 @@ fn random_matrix(rows: usize, cols: usize, seed: u64) -> Tensor {
     Tensor::from_vec(rows, cols, (0..rows * cols).map(|_| next()).collect())
 }
 
-/// 单头 causal attention 前向，返回 output (T, d)
+/// Single-head causal attention forward pass; returns output of shape `(T, d)`.
 fn attention_forward(
     q: &Tensor, k: &Tensor, v: &Tensor,
-) -> (Tensor, Tensor) {   // (out, attn_weights) 后者给反向 debug 用
+) -> (Tensor, Tensor) {   // Returns (output, attention_weights); weights are useful for backward-pass debugging.
     let t = q.rows();
     let d = q.cols();
     let scale = 1.0 / (d as f64).sqrt();
@@ -30,7 +30,7 @@ fn attention_forward(
     let qkt = tape.matmul(q_n, kt);
     let scaled = tape.scale(qkt, scale);
 
-    // 把 mask 当常量 leaf，add 进去
+    // Add the mask as a constant leaf.
     let mask = tape.leaf(causal_mask(t));
     let masked = tape.add(scaled, mask);
 
@@ -64,14 +64,14 @@ fn attention_causal() {
         }
     }
 
-    // 3. 每行和 = 1（softmax 归一）
+    // 3. Each row sums to 1 (softmax normalization).
     for i in 0..t {
         let row_sum: f64 = (0..t).map(|j| attn.at(i, j)).sum();
         assert!((row_sum - 1.0).abs() < 1e-10,
             "row {} sum = {}", i, row_sum);
     }
 
-    // 4. 无未来泄漏：改 v[t-1] 不影响 out[0]
+    // 4. No future leakage: changing v[t-1] must not affect out[0].
     let mut v_mod = v.clone();
     v_mod.set(t-1, 0, v_mod.at(t-1, 0) + 100.0);
     let (out_mod, _) = attention_forward(&q, &k, &v_mod);
@@ -87,7 +87,7 @@ fn attention_finite_diff() {
     let k = random_matrix(t, d, 2);
     let v = random_matrix(t, d, 3);
 
-    // 用 scalar loss = sum(out) 做反向
+    // Use the scalar loss sum(out) for backpropagation.
     let scale = 1.0 / (d as f64).sqrt();
 
     let compute_grad = |q: &Tensor, k: &Tensor, v: &Tensor| -> (Tensor, Tensor, Tensor) {
@@ -103,25 +103,25 @@ fn attention_finite_diff() {
         let attn = tape.softmax(masked);
         let out = tape.matmul(attn, v_n);
 
-        // sum(out) 当 loss
+        // Use sum(out) as the loss.
         let mut sum = 0.0;
         for x in &tape.data(out).data { sum += x; }
-        // 手动设置 out 的梯度为全 1（等价 loss = sum(out)）
-        let idx = tape.nodes.len() - 1;   // out 是最后加的
+        // Manually set the output gradient to all ones (equivalent to loss = sum(out)).
+        let idx = tape.nodes.len() - 1;   // Output is the last node added.
         for g in tape.nodes[idx].grad.data.iter_mut() { *g = 1.0; }
 
-        // 调用 backward 前：已设置根梯度。但 backward 会把根设为 1.0。
-        // 更好：用 softmax_ce 或显式 sum 节点。这里临时方案：
-        // 加一个 sum 节点
-        // 但当前 tape 没有 sum 算子，Day 5 先手动对 out 设 grad，再反向
-        // 先手动对 out 后向传播其余节点，不走 tape.backward（因为它会把根设 1，等价）
-        // 实际上 tape.backward(root) 会把 root.grad[0] 设 1，但 root 是 (t,d) 不是标量
-        // 所以不能用 tape.backward(root)，得手动触发每个节点的 _backward
-        // Day 5 简化：直接对 tape.backward 改造，或者加 sum 算子
+        // Before calling backward, the root gradient is already set, but backward resets it to 1.0.
+        // A better approach is to use softmax cross-entropy or an explicit sum node. As a temporary
+        // workaround, add a sum node.
+        // The tape does not currently have a sum operator, so set the output gradient manually.
+        // Backpropagate through the remaining nodes without tape.backward, which resets the root.
+        // tape.backward(root) sets root.grad[0] to 1, but root has shape (t, d), not a scalar.
+        // Therefore, tape.backward(root) cannot be used; each node's _backward must be triggered manually.
+        // A later step can update tape.backward or add a sum operator.
 
-        // 【临时】用 sum 近似：这里先返回 panic，实际 Day 6 补 sum
+        // Temporary workaround: approximate with sum; panic until the sum operator is implemented.
         panic!("need sum op for finite diff");
     };
 
-    let _ = compute_grad; // 占位
+    let _ = compute_grad; // Placeholder.
 }

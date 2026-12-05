@@ -3,7 +3,7 @@ from bpe import BPE
 bpe = BPE().load('data/bpe.json')
 print(f"vocab size: {len(bpe.vocab)}")
 
-# 只编码小文件，跳过 44M 的 tinystories
+# Encode only small files; skip the 44 MB TinyStories file.
 for name, path in [
     ('code_all', 'data/code_all.txt'),
     ('distill', 'data/distill/code_sft.txt'),
@@ -17,7 +17,7 @@ for name, path in [
         f.write(' '.join(map(str, ids)))
     print(f"{name}: {len(text)} chars -> {len(ids)} tokens -> {out}")
 
-# tinystories 取前 2M 字符编码，够用
+# Encode the first 2 million TinyStories characters; that is sufficient.
 with open('data/tinystories.txt') as f:
     text = f.read()[:2_000_000]
 ids = bpe.encode(text)

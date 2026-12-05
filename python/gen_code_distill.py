@@ -1,18 +1,18 @@
 import json, requests, time, os, random
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "qwen2.5-coder:14b"   # 你有这个模型，比 7b 强
+MODEL = "qwen2.5-coder:14b"   # You have this model; it is stronger than 7B.
 OUT = "data/distill/code_qwen.jsonl"
 BATCH_SIZE = 50
 
-# 从 HumanEval 抽 prompt 作为种子
+# Sample prompts from HumanEval as seeds.
 seeds = []
 with open('data/HumanEval.jsonl') as f:
     for line in f:
         ex = json.loads(line)
         seeds.append(ex['prompt'])
 
-# 加一些通用编程题
+# Add some general programming problems.
 extra = [
     "写一个 Python 函数，判断一个字符串是否是回文。",
     "写一个 Python 函数，计算斐波那契数列的第 n 项（用迭代）。",

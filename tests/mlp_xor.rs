@@ -10,7 +10,7 @@ fn mlp_xor_converges() {
     ]);
     let targets = vec![0, 1, 1, 0];
 
-    // 权重放在 tape 外，生命周期独立
+    // Keep weights outside the tape so their lifetimes are independent.
     let mut w1_val = random_matrix(2, 8, 1, 1.0);
     let mut b1_val = Tensor::zeros([1, 8]);
     let mut w2_val = random_matrix(8, 2, 2, 1.0);
@@ -37,12 +37,12 @@ fn mlp_xor_converges() {
 
         tape.backward(loss);
 
-        // 手写 SGD
+        // Implement SGD manually.
         let grad_w1 = tape.grad(w1).clone();
         let grad_b1 = tape.grad(b1).clone();
         let grad_w2 = tape.grad(w2).clone();
         let grad_b2 = tape.grad(b2).clone();
-        drop(tape);   // 释放 tape，权重更新在 tape 外
+        drop(tape);   // Drop the tape; weights are updated outside it.
 
         for (p, g) in w1_val.data.iter_mut().zip(&grad_w1.data) { *p -= lr * g; }
         for (p, g) in b1_val.data.iter_mut().zip(&grad_b1.data) { *p -= lr * g; }
@@ -58,7 +58,7 @@ fn mlp_xor_converges() {
     let final_loss = tape_value_loss(&x, &targets, &w1_val, &b1_val, &w2_val, &b2_val);
     assert!(final_loss < 0.1, "XOR 未收敛, loss = {}", final_loss);
 
-    // 验证预测正确
+    // Verify that the predictions are correct.
     let preds = predict(&x, &w1_val, &b1_val, &w2_val, &b2_val);
     assert_eq!(preds, vec![0, 1, 1, 0], "预测错: {:?}", preds);
 }

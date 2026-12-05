@@ -31,7 +31,7 @@ class MixedDataset:
     def sample_batch(self, seq_len, batch_size):
         xs, ys = [], []
         for _ in range(batch_size):
-            # 按权重选数据集
+            # Select a dataset according to its weight.
             r = random.random() * self.total_weight
             acc = 0.0
             chosen = self.datasets[0][0]
@@ -40,7 +40,7 @@ class MixedDataset:
                 if r <= acc:
                     chosen = ids
                     break
-            # 随机切 seq_len+1
+            # Randomly select a sequence of length seq_len + 1.
             start = random.randint(0, len(chosen) - seq_len - 2)
             chunk = chosen[start:start + seq_len + 1]
             xs.append(chunk[:-1])

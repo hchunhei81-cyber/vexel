@@ -1,5 +1,5 @@
-//! 张量级 tape，枚举式算子分派。
-//! 节点创建顺序 = 拓扑序，backward 逆序遍历即可。
+//! Tensor-level tape with enum-based operator dispatch.
+//! Nodes are created in topological order, so backward can traverse them in reverse.
 
 use crate::ops::{
     scale_backward, scale_forward, softmax_backward, softmax_cross_entropy_backward,

@@ -1,11 +1,13 @@
-//! 数值稳定的 softmax_cross_entropy，前向 + 反向。
-//! 约定：logits (B, C)，targets (B,)，返回 (loss: f64, grad_logits: Tensor)。
-//! 反向独立于 tape，作为纯函数，方便有限差分测试和 tape 挂载。
+//! Numerically stable softmax cross-entropy, forward and backward.
+//! Contract: logits have shape `(B, C)`, targets have shape `(B,)`, and the result is
+//! `(loss: f64, grad_logits: Tensor)`.
+//! The backward pass is a pure function independent of the tape, making it easy to test
+//! with finite differences and attach to the tape.
 
 use crate::tensor::Tensor;
 
-/// 前向：返回 (mean_loss, logsumexp_per_sample: Vec<f64>)
-/// logsumexp 保存下来给反向用，避免重算 exp
+/// Forward pass: returns `(mean_loss, logsumexp_per_sample: Vec<f64>)`.
+/// Saves log-sum-exp values for the backward pass to avoid recomputing exponentials.
 pub fn softmax_cross_entropy_forward(logits: &Tensor, targets: &[usize]) -> (f64, Vec<f64>) {
     let (b, c) = (logits.rows(), logits.cols());
     assert_eq!(targets.len(), b, "batch size mismatch");
@@ -14,7 +16,7 @@ pub fn softmax_cross_entropy_forward(logits: &Tensor, targets: &[usize]) -> (f64
     let mut lse = Vec::with_capacity(b);
 
     for i in 0..b {
-        // 1. 找 max，数值稳定
+        // 1. Find the maximum for numerical stability.
         let mut m = f64::NEG_INFINITY;
         for j in 0..c {
             let z = logits.at(i, j);
@@ -23,7 +25,7 @@ pub fn softmax_cross_entropy_forward(logits: &Tensor, targets: &[usize]) -> (f64
             }
         }
 
-        // 2. sum(exp(z - m))，此时 exp 的输入 <= 0，不会溢出
+        // 2. Sum exp(z - m); each exponent input is <= 0, preventing overflow.
         let mut s = 0.0;
         for j in 0..c {
             s += (logits.at(i, j) - m).exp();
@@ -33,7 +35,7 @@ pub fn softmax_cross_entropy_forward(logits: &Tensor, targets: &[usize]) -> (f64
         let l = m + s.ln();
         lse.push(l);
 
-        // 4. loss 累加：lse - z[target]
+        // 4. Accumulate the loss: lse - z[target].
         let t = targets[i];
         assert!(t < c, "target {} out of range [0,{})", t, c);
         total += l - logits.at(i, t);
@@ -50,7 +52,7 @@ pub fn tanh_forward(x: &Tensor) -> Tensor {
     out
 }
 
-/// d tanh / dx = 1 - tanh²(x)，用前向输出 y=tanh(x) 复用
+/// `d tanh / dx = 1 - tanh²(x)`, reusing the forward output `y = tanh(x)`.
 pub fn tanh_backward(y: &Tensor, grad_out: &Tensor) -> Tensor {
     let mut g = grad_out.clone();
     for (gi, yi) in g.data.iter_mut().zip(&y.data) {
@@ -59,7 +61,7 @@ pub fn tanh_backward(y: &Tensor, grad_out: &Tensor) -> Tensor {
     g
 }
 
-/// 反向：d loss / d logits = (1/B) * (softmax(logits) - onehot(target))
+/// Backward pass: `d loss / d logits = (1/B) * (softmax(logits) - onehot(target))`.
 pub fn softmax_cross_entropy_backward(logits: &Tensor, targets: &[usize], lse: &[f64]) -> Tensor {
     let (b, c) = (logits.rows(), logits.cols());
     assert_eq!(targets.len(), b);
@@ -70,12 +72,12 @@ pub fn softmax_cross_entropy_backward(logits: &Tensor, targets: &[usize], lse: &
 
     for i in 0..b {
         // p[j] = exp(z[j] - lse[i])
-        // 这里 logsumexp 是 m + log(s)，所以 exp(z - lse) 直接就是 softmax
+        // Since log-sum-exp is m + log(s), exp(z - lse) directly gives softmax.
         for j in 0..c {
             let p = (logits.at(i, j) - lse[i]).exp();
             grad.set(i, j, p * inv_b);
         }
-        // 减去 onehot
+        // Subtract the one-hot target.
         let t = targets[i];
         let cur = grad.at(i, t);
         grad.set(i, t, cur - inv_b);
@@ -103,12 +105,13 @@ pub fn scale_backward(grad_out: &Tensor, s: f64) -> Tensor {
 }
 
 // ===== softmax (per row, axis=1) =====
-/// 返回 softmax 结果。反向需要前向的 p，所以 forward 把 p 返回给 tape 缓存。
+/// Returns the softmax output. The backward pass needs the forward probabilities `p`,
+/// so the tape caches them.
 pub fn softmax_forward(x: &Tensor) -> Tensor {
     let (r, c) = (x.rows(), x.cols());
     let mut out = Tensor::zeros([r, c]);
     for i in 0..r {
-        // 1. max 稳定
+        // 1. Find the maximum for numerical stability.
         let mut m = f64::NEG_INFINITY;
         for j in 0..c {
             let v = x.at(i, j);
@@ -119,7 +122,7 @@ pub fn softmax_forward(x: &Tensor) -> Tensor {
         for j in 0..c {
             s += (x.at(i, j) - m).exp();
         }
-        // 3. 归一化
+        // 3. Normalize.
         for j in 0..c {
             out.set(i, j, (x.at(i, j) - m).exp() / s);
         }
@@ -127,8 +130,8 @@ pub fn softmax_forward(x: &Tensor) -> Tensor {
     out
 }
 
-/// 反向：dL/dx[i,j] = p[i,j] * (g[i,j] - sum_k g[i,k]*p[i,k])
-/// 其中 p 是前向输出（softmax 结果），g 是上游梯度。
+/// Backward pass: `dL/dx[i,j] = p[i,j] * (g[i,j] - sum_k g[i,k]*p[i,k])`.
+/// Here `p` is the forward softmax output and `g` is the upstream gradient.
 pub fn softmax_backward(p: &Tensor, grad_out: &Tensor) -> Tensor {
     let (r, c) = (p.rows(), p.cols());
     let mut g = Tensor::zeros([r, c]);
@@ -145,7 +148,7 @@ pub fn softmax_backward(p: &Tensor, grad_out: &Tensor) -> Tensor {
     }
     g
 }
-/// 返回 (T, T) 的 mask：上三角（j > i）为 NEG_INFINITY，其余为 0
+/// Returns a `(T, T)` mask with `NEG_INFINITY` above the diagonal (`j > i`) and 0 elsewhere.
 pub fn causal_mask(t: usize) -> Tensor {
     let mut m = Tensor::zeros([t, t]);
     for i in 0..t {
@@ -158,7 +161,7 @@ pub fn causal_mask(t: usize) -> Tensor {
     m
 }
 
-/// 逐元素相加（同 shape），用于 scores + mask
+/// Adds two tensors elementwise (same shape), used for `scores + mask`.
 pub fn add_elementwise(a: &Tensor, b: &Tensor) -> Tensor {
     assert_eq!(a.shape, b.shape);
     let mut out = a.clone();
@@ -168,7 +171,7 @@ pub fn add_elementwise(a: &Tensor, b: &Tensor) -> Tensor {
 
 // ===== layernorm =====
 
-/// 前向：返回 (y, x_hat, mean, var)，后面两个给反向用。
+/// Forward pass: returns `(y, x_hat, mean, var)`; the latter values are used by the backward pass.
 pub fn layernorm_forward(
     x: &Tensor, gamma: &Tensor, beta: &Tensor, eps: f64,
 ) -> (Tensor, Tensor, Vec<f64>, Vec<f64>) {
@@ -215,7 +218,7 @@ pub fn layernorm_forward(
     (y, x_hat, mu, var)
 }
 
-/// 反向：返回 (d x, d gamma, d beta)
+/// Backward pass: returns `(d x, d gamma, d beta)`.
 pub fn layernorm_backward(
     grad_out: &Tensor,
     x: &Tensor,
@@ -244,7 +247,7 @@ pub fn layernorm_backward(
             dgamma.set(0, j, cur + grad_out.at(i, j) * x_hat.at(i, j));
         }
 
-        // 每行：d x_hat, d var, d mu
+        // Per row: compute d x_hat, d var, and d mu.
         let mut d_x_hat = vec![0.0; d];
         for j in 0..d {
             d_x_hat[j] = grad_out.at(i, j) * gamma.at(0, j);
@@ -254,7 +257,7 @@ pub fn layernorm_backward(
         for j in 0..d {
             // d var = sum_j d_x_hat * (x - mu) * (-0.5) * (var + eps)^{-3/2}
             // (x - mu) = x_hat * std，std = 1/sqrt(var+eps)
-            // 化简：d var = sum_j d_x_hat * x_hat * (-0.5) * (var+eps)^{-1}
+            // Simplified: d var = sum_j d_x_hat * x_hat * (-0.5) * (var+eps)^{-1}.
             d_var += d_x_hat[j] * x_hat.at(i, j);
         }
         d_var *= -0.5 * inv_std * inv_std;   // (var+eps)^{-1} = inv_std²
@@ -263,7 +266,7 @@ pub fn layernorm_backward(
         for j in 0..d {
             d_mu += d_x_hat[j] * (-inv_std);
         }
-        // 注意：d_mu 的第二项 (d_var * mean(-2*(x-mu))) = 0，因为 sum(x-mu)=0
+        // The second term of d_mu, d_var * mean(-2*(x-mu)), is zero because sum(x-mu) = 0.
 
         // d x[i,j] = d_x_hat[j] * inv_std + d_var * 2*(x-mu)/D + d_mu/D
         for j in 0..d {
@@ -292,7 +295,7 @@ pub fn relu_backward(x: &Tensor, grad_out: &Tensor) -> Tensor {
     }
     g
 }
-/// gather 的反向：scatter_add。
+/// Backward pass for gather: scatter-add.
 /// grad_embed[tokens[i], :] += grad_out[i, :]
 pub fn gather_rows_backward(
     grad_out: &Tensor, tokens: &[usize], vocab: usize,

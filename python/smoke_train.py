@@ -41,7 +41,7 @@ def main():
 
     print(f"done: loss {loss:.4f} in {time.time() - t0:.1f}s")
 
-    # 生成测试（随机 token，输出没意义，只验证接口）
+    # Run a generation smoke test with random tokens; the output is meaningless and only the API is being tested.
     prompt = [0, 1, 2, 3]
     out = generate_debug(params, cfg, prompt, max_new=8)
     print("generated:", out)

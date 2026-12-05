@@ -31,7 +31,7 @@ class CausalSelfAttention(nn.Module):
         self.wk = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
         self.wv = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
         self.wo = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
-        # 因果 mask
+        # Causal mask.
         mask = torch.tril(torch.ones(cfg.seq_len, cfg.seq_len))
         self.register_buffer("mask", mask.view(1, 1, cfg.seq_len, cfg.seq_len))
 

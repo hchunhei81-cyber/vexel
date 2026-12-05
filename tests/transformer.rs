@@ -11,7 +11,7 @@ fn random_matrix(rows: usize, cols: usize, seed: u64) -> Tensor {
     Tensor::from_vec(rows, cols, (0..rows * cols).map(|_| next()).collect())
 }
 
-/// 建一个 block 所需的所有 leaf，返回 (x, params)
+/// Creates all leaves required by a block and returns `(x, params)`.
 fn setup_block(
     tape: &mut TensorTape, t: usize, d: usize, h: usize, seed_base: u64,
 ) -> (usize, BlockParams) {
@@ -50,21 +50,21 @@ fn transformer_block_finite_diff_on_x() {
     let mut tape = TensorTape::new();
     let (x_idx, params) = setup_block(&mut tape, t, d, h, 0);
 
-    // 前向 + 反向
+    // Forward and backward passes.
     let out = transformer_block(&mut tape, x_idx, &params);
     let loss = tape.sum(out);
     tape.backward(loss);
     let grad_x = tape.grad(x_idx).clone();
 
-    // 有限差分，只对 x 做（参数太多）
+    // Use finite differences for x only; there are too many parameters.
     let h_eps = 1e-5;
     let x0 = tape.data(x_idx).clone();
 
-    // 用 Python 式闭包重建 tape 计算 loss
+    // Rebuild the tape and compute the loss with a Python-style closure.
     let loss_of = |x: &Tensor| -> f64 {
         let mut tape = TensorTape::new();
         let (xi, params) = setup_block(&mut tape, t, d, h, 0);
-        // 覆盖 x 数据
+        // Restore the original x data.
         tape.nodes[xi].data = x.clone();
         let out = transformer_block(&mut tape, xi, &params);
         let loss = tape.sum(out);

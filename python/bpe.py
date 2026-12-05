@@ -8,7 +8,7 @@ class BPE:
         self.inv_vocab = {}   # bytes -> id
 
     def _init_vocab(self, text):
-        # 从字节开始：256 个基础 token
+        # Start with bytes: 256 base tokens.
         ids = list(text.encode('utf-8'))
         self.vocab = {i: bytes([i]) for i in range(256)}
         self.inv_vocab = {bytes([i]): i for i in range(256)}
@@ -28,13 +28,13 @@ class BPE:
             best_pair = max(pairs, key=pairs.get)
             new_id = 256 + step
 
-            # 合并
+            # Merge pairs.
             a, b = best_pair
             self.merges[best_pair] = new_id
             self.vocab[new_id] = self.vocab[a] + self.vocab[b]
             self.inv_vocab[self.vocab[new_id]] = new_id
 
-            # 重写 ids
+            # Rewrite token IDs.
             new_ids = []
             i = 0
             while i < len(ids):
@@ -57,7 +57,7 @@ class BPE:
         ids = list(text.encode('utf-8'))
         while True:
             pairs = set(zip(ids, ids[1:]))
-            # 找最早可合并的 pair（按 merge 顺序）
+            # Find the earliest mergeable pair in merge order.
             candidates = [(self.merges[p], p) for p in pairs if p in self.merges]
             if not candidates:
                 break

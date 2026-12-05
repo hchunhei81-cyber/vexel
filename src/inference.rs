@@ -1,5 +1,5 @@
-//! Rust 侧 GPT 推理。加载 PyTorch 导出的 JSON 权重，做 forward。
-//! 简化：不做 BPE，输入是 token ids；不做 KV cache。
+//! GPT inference in Rust. Loads JSON weights exported from PyTorch and runs the forward pass.
+//! Simplifications: no BPE (inputs are token IDs) and no KV cache.
 
 use crate::tensor::{matmul, Tensor};
 use serde::Deserialize;
@@ -46,8 +46,8 @@ fn to_tensor(v: &Vec<Vec<f64>>) -> Tensor {
     Tensor::from_vec(r, c, flat)
 }
 
-/// 1D 的 LN 参数在 Python 里是 (d,)，导出后是 Vec<Vec<f64>>，
-/// 每行一个元素 → (d, 1)。Rust 侧转成 (1, d)。
+/// LayerNorm parameters are 1D `(d,)` tensors in Python. Export stores them as `Vec<Vec<f64>>`,
+/// with one value per row, yielding shape `(d, 1)`. Rust converts them to `(1, d)`.
 fn to_row(v: &Vec<Vec<f64>>) -> Tensor {
     let d = v.len();
     let flat: Vec<f64> = v.iter().map(|r| r[0]).collect();
@@ -98,7 +98,7 @@ impl GptWeights {
         }
     }
 
-    /// 前向：token ids -> logits (T, vocab)
+    /// Forward pass: token IDs -> logits of shape `(T, vocab)`.
     pub fn forward(&self, tokens: &[usize]) -> Tensor {
         use crate::ops::*;
         let t = tokens.len();
@@ -112,7 +112,7 @@ impl GptWeights {
         let pos = self.pos_embed.gather_rows(&pos_ids);
         x.add_assign(&pos);
 
-        // N 层
+        // Transformer layers
         for blk in &self.blocks {
             // attention
             let x_norm = layernorm_forward_plain(&x, &blk.ln1_gamma, &blk.ln1_beta, eps);
@@ -120,7 +120,7 @@ impl GptWeights {
             let k = matmul(&x_norm, &blk.wk);
             let v = matmul(&x_norm, &blk.wv);
 
-            // 多头：用 split_cols 手动
+            // Split columns manually to form the attention heads.
             let q_parts = q.split_cols(h);
             let k_parts = k.split_cols(h);
             let v_parts = v.split_cols(h);

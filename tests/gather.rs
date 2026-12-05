@@ -18,7 +18,7 @@ fn gather_forward() {
 
 #[test]
 fn gather_backward_scatter_add() {
-    // token 0 被用了两次，梯度要累加
+    // Token 0 is used twice, so its gradients must accumulate.
     let mut tape = TensorTape::new();
     let table = tape.leaf(Tensor::from_vec(3, 2, vec![1.0; 6]));
     let tokens = vec![0, 0, 2];
@@ -27,12 +27,12 @@ fn gather_backward_scatter_add() {
     tape.backward(loss);
 
     let g = tape.grad(table);
-    // row 0 被用了 2 次，每列梯度 = 2
+    // Row 0 is used twice, so each column's gradient is 2.
     assert_eq!(g.at(0, 0), 2.0);
     assert_eq!(g.at(0, 1), 2.0);
-    // row 1 没用
+    // Row 1 is unused.
     assert_eq!(g.at(1, 0), 0.0);
-    // row 2 用了 1 次
+    // Row 2 is used once.
     assert_eq!(g.at(2, 0), 1.0);
 }
 

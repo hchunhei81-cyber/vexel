@@ -32,14 +32,14 @@ if __name__ == "__main__":
     out = tape.data(out_idx).tolist()
     attn = tape.data(attn_idx).tolist()
 
-    # causal 检查
+    # Causality check.
     for i in range(t):
         for j in range(i+1, t):
             assert abs(attn[i][j]) < 1e-12, f"attn[{i}][{j}] = {attn[i][j]}"
     print("causal OK")
     print("attn row sums:", [sum(row) for row in attn])
 
-    # numpy 对照
+    # Compare against NumPy.
     import numpy as np
     q_np, k_np, v_np = np.array(q.tolist()), np.array(k.tolist()), np.array(v.tolist())
     scores = q_np @ k_np.T / math.sqrt(d)

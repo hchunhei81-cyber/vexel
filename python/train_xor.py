@@ -1,11 +1,11 @@
 import vexel
 
 def main():
-    # XOR 数据
+    # XOR data.
     X = vexel.Tensor([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
     targets = [0, 1, 1, 0]
 
-    # 权重初始化（简单固定 seed 的 Python 随机）
+    # Initialize weights using Python's random module with a fixed seed.
     import random
     random.seed(1)
     def rand_mat(r, c, scale=1.0):
@@ -54,7 +54,7 @@ def main():
         b2_val = sgd(b2_val, g_b2, lr)
 
         if step % 200 == 0:
-            # 评估 loss
+            # Evaluate the loss.
             tape = vexel.TensorTape()
             w1 = tape.leaf(w1_val); b1 = tape.leaf(b1_val)
             w2 = tape.leaf(w2_val); b2 = tape.leaf(b2_val)
@@ -64,7 +64,7 @@ def main():
             loss_idx = tape.softmax_ce(logits, targets)
             print(f"step {step:4d} loss {tape.data(loss_idx).tolist()[0][0]:.6f}")
 
-    # 最终预测
+    # Final predictions.
     tape = vexel.TensorTape()
     w1 = tape.leaf(w1_val); b1 = tape.leaf(b1_val)
     w2 = tape.leaf(w2_val); b2 = tape.leaf(b2_val)

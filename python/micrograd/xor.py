@@ -38,7 +38,7 @@ if __name__ == "__main__":
         loss.backward()
         for p in model.params():
             p.data -= lr * p.grad
-            p.grad = 0.0                    # 手动清零，等价 optimizer.zero_grad
+            p.grad = 0.0                                # Clear gradients manually, equivalent to optimizer.zero_grad().
         if step % 200 == 0:
             print(f"step {step:4d} loss {loss.data:.6f}")
 

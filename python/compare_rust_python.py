@@ -15,8 +15,8 @@ with torch.no_grad():
     logits_pt, _ = model(pt_input)
 logits_pt = logits_pt[0].cpu().numpy()
 
-# Rust（用 cargo test 或独立 binary）
-# 假设 Rust 侧输出 logits 到 JSON
-# 这里先只验证 PyTorch 侧
+# Rust side (using cargo test or a standalone binary).
+# Assume the Rust side writes logits to JSON.
+# For now, validate only the PyTorch side.
 print(f"PyTorch logits shape: {logits_pt.shape}")
 print(f"PyTorch logits[0][:5]: {logits_pt[0][:5]}")

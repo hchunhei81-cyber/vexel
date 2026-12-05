@@ -9,7 +9,7 @@ def load_ids(path):
     with open(path) as f:
         return [int(x) for x in f.read().split()]
 
-# 用和训练一样的数据
+# Use the same data as training.
 datasets = []
 for path, w in [
     ('../data/code_github_bpe.txt', 0.4),

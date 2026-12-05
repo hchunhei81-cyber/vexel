@@ -1,18 +1,18 @@
 import random
 random.seed(42)
 
-# 读代码补全
+# Read the code-completion data.
 with open('data/code_completion_all.txt') as f:
     completion = f.read()
 
-# 读 HumanEval，重复到和补全同量级
+# Read HumanEval and repeat it to roughly match the size of the completion data.
 with open('data/humaneval.txt') as f:
     humaneval = f.read()
 
-# HumanEval 只有 108KB，重复 5 次让它占 ~30%
+# HumanEval is only 108 KB; repeat it five times so it makes up about 30%.
 humaneval_aug = humaneval * 5
 
-# 合并
+# Combine the datasets.
 with open('data/code_all.txt', 'w') as f:
     f.write(completion)
     f.write('\n')

@@ -17,7 +17,7 @@ def get_lr(step, warmup_steps, max_steps, max_lr, min_lr):
     return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * progress))
 
 def main():
-    # 数据混合：shakespeare 60%, 中文 30%, 代码 10%
+    # Data mixture: Shakespeare 60%, Chinese text 30%, and code 10%.
     data_paths = [
         ("../data/code_all.txt", 0.4),
         ("../data/distill/code_sft.txt", 0.4),
@@ -42,7 +42,7 @@ def main():
     n_params = sum(p.numel() for p in model.parameters())
     print(f"params: {n_params/1e6:.2f}M")
 
-    # 分 param group：bias/LN 不做 weight decay
+    # Separate parameter groups: do not apply weight decay to biases or LayerNorm parameters.
     decay_params = [p for n, p in model.named_parameters() if p.dim() >= 2]
     no_decay_params = [p for n, p in model.named_parameters() if p.dim() < 2]
     opt = torch.optim.AdamW([

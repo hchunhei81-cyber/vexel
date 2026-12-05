@@ -67,7 +67,7 @@ def main():
     prompt_t = torch.tensor([prompt_tokens], dtype=torch.long, device=device)
 
     batch_size = 8
-    accum_steps = 4   # 等效 batch=16，显存占用 1/4
+    accum_steps = 4   # Equivalent to batch size 16 with one-quarter of the memory use.
     max_steps = 2000
     warmup = 300
     max_lr = 5e-4

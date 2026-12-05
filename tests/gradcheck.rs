@@ -27,7 +27,7 @@ fn grad_check_tanh_mul_add() {
 
 #[test]
 fn grad_check_shared_subgraph() {
-    // f(a,b) = (a*b + b)**2 * tanh(a)   —— b 被用了两次，验证 += 累积
+    // f(a,b) = (a*b + b)**2 * tanh(a); b appears twice, verifying gradient accumulation with +=.
     let (a0, b0) = (0.3, -0.7);
     let h = 1e-6;
 

@@ -12,7 +12,7 @@ fn random_matrix(rows: usize, cols: usize, seed: u64) -> Tensor {
 
 #[test]
 fn layernorm_forward_against_numpy() {
-    // 数值对照：手算一行的 mean/var/x_hat
+    // Numerical reference: calculate one row's mean, variance, and x_hat by hand.
     let t = 2; let d = 4;
     let x = Tensor::from_vec(t, d, vec![
         1.0, 2.0, 3.0, 4.0,
@@ -24,7 +24,7 @@ fn layernorm_forward_against_numpy() {
 
     let (y, x_hat, mu, var) = vexel::ops::layernorm_forward(&x, &gamma, &beta, eps);
 
-    // 行 0: mean = 2.5, var = 1.25
+    // Row 0: mean = 2.5, variance = 1.25.
     assert!((mu[0] - 2.5).abs() < 1e-12);
     assert!((var[0] - 1.25).abs() < 1e-12);
 

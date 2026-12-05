@@ -1,11 +1,11 @@
-//! 单头 / 多头 attention，以及 Transformer block。
-//! 全是已有 tape 原语的组合，不引入新算子。
+//! Single-head and multi-head attention, plus Transformer blocks.
+//! These are compositions of existing tape primitives and introduce no new operators.
 
 use crate::ops::causal_mask;
 use crate::tensor_tape::TensorTape;
 
-/// 单头 causal self-attention。
-/// q, k, v 都是 (T, D) 节点；返回 (T, D) 节点。
+/// Single-head causal self-attention.
+/// `q`, `k`, and `v` are nodes of shape `(T, D)`; returns a node of shape `(T, D)`.
 pub fn single_head_attention(
     tape: &mut TensorTape,
     q: usize, k: usize, v: usize,
@@ -30,9 +30,9 @@ pub fn single_head_attention(
     tape.matmul(attn, v)
 }
 
-/// 多头 causal attention。
-/// 输入 q/k/v 都是 (T, D) 节点，wo 是 (D, D) 输出投影节点。
-/// 返回 (T, D) 节点。
+/// Multi-head causal attention.
+/// The `q`, `k`, and `v` inputs are nodes of shape `(T, D)`; `wo` is the `(D, D)` output projection node.
+/// Returns a node of shape `(T, D)`.
 pub fn multi_head_attention(
     tape: &mut TensorTape,
     q: usize, k: usize, v: usize,
@@ -51,7 +51,7 @@ pub fn multi_head_attention(
     tape.matmul(concat, wo)
 }
 
-/// Transformer block 参数。打包成 struct，避免 12 个位置参数。
+/// Transformer block parameters, grouped into a struct to avoid 12 positional arguments.
 pub struct BlockParams {
     pub wq: usize, pub wk: usize, pub wv: usize, pub wo: usize,
     pub ln1_gamma: usize, pub ln1_beta: usize,
@@ -64,13 +64,13 @@ pub struct BlockParams {
 /// Pre-LN Transformer block：
 ///   x = x + MHA(LN1(x))
 ///   x = x + FFN(LN2(x))
-/// 返回 (T, D) 节点。
+/// Returns a node of shape `(T, D)`.
 pub fn transformer_block(
     tape: &mut TensorTape,
     x: usize,
     p: &BlockParams,
 ) -> usize {
-    // --- attention 子层 ---
+    // --- attention sublayer ---
     let x_norm = tape.layernorm(x, p.ln1_gamma, p.ln1_beta, p.eps);
     let q = tape.matmul(x_norm, p.wq);
     let k = tape.matmul(x_norm, p.wk);
@@ -78,7 +78,7 @@ pub fn transformer_block(
     let attn_out = multi_head_attention(tape, q, k, v, p.wo, p.h);
     let x1 = tape.add(x, attn_out);
 
-    // --- FFN 子层 ---
+    // --- FFN sublayer ---
     let x1_norm = tape.layernorm(x1, p.ln2_gamma, p.ln2_beta, p.eps);
     let h_pre = tape.matmul(x1_norm, p.w1);
     let h_bias = tape.add(h_pre, p.b1);

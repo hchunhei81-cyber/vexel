@@ -10,7 +10,7 @@ for k, v in ckpt.items():
     total_params += v.numel()
 print(f"exported {len(weights)} tensors, {total_params/1e6:.2f}M params")
 
-# 同时导出 config
+# Export the configuration as well.
 cfg = {
     "vocab_size": 4000,
     "seq_len": 256,
@@ -23,6 +23,6 @@ cfg = {
 json.dump({"config": cfg, "weights": weights}, open('../data/vexel_weights.json', 'w'))
 print("saved to data/vexel_weights.json")
 
-# 看 key 的命名
+# Inspect the key names.
 for k in list(weights.keys())[:10]:
     print(f"  {k}: {len(weights[k])} rows")

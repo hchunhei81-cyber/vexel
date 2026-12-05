@@ -1,7 +1,7 @@
 use vexel::tensor::{matmul, matmul_backward, Tensor};
 
 fn random_matrix(rows: usize, cols: usize, seed: u64) -> Tensor {
-    // 简单 LCG，避免引入 rand crate
+    // Use a simple LCG to avoid adding the rand crate.
     let mut s = seed;
     let mut next = || {
         s = s
@@ -13,7 +13,7 @@ fn random_matrix(rows: usize, cols: usize, seed: u64) -> Tensor {
 }
 
 fn scalar_loss(c: &Tensor) -> f64 {
-    // 用 sum(C) 做标量 loss，梯度就是全 1，简单可验证
+    // Use sum(C) as a scalar loss; its gradient is all ones and easy to verify.
     c.data.iter().sum()
 }
 
@@ -23,12 +23,12 @@ fn matmul_finite_diff() {
     let a = random_matrix(m, n, 42);
     let b = random_matrix(n, p, 7);
 
-    // 解析梯度
+    // Analytic gradient.
     let _c = matmul(&a, &b);
     let grad_out = Tensor::from_vec(m, p, vec![1.0; m * p]); // sum loss
     let (ga, gb) = matmul_backward(&a, &b, &grad_out);
 
-    // 数值梯度
+    // Numerical gradient.
     let h = 1e-6;
     for i in 0..a.data.len() {
         let mut ap = a.clone();
@@ -67,7 +67,7 @@ fn matmul_shape_consistency() {
     let c = matmul(&a, &b);
     assert_eq!(c.shape, vec![5, 7]);
 
-    // 手算 C[1,2] 对照
+    // Hand-computed reference for C[1,2].
     let mut expected = 0.0;
     for k in 0..3 {
         expected += a.at(1, k) * b.at(k, 2);

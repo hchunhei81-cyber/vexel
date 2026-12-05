@@ -52,7 +52,7 @@ def main():
 
         if step % 100 == 0 or step == 2999:
             elapsed = time.time() - t0
-            # 验证 loss
+            # Validation loss.
             tape_v = vexel.TensorTape()
             xs_v, ys_v = get_batch(val_ids, cfg.seq_len, batch_size=1)
             logits_v, _ = forward(tape_v, xs_v[0], params, cfg)

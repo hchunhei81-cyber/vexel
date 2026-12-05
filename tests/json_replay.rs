@@ -1,4 +1,4 @@
-// tests/json_replay.rs —— 需要 dev-dependencies 里加 serde_json
+// tests/json_replay.rs requires serde_json in dev-dependencies.
 use serde::Deserialize;
 use vexel::tensor::{matmul, matmul_backward, Tensor};
 
