@@ -45,7 +45,8 @@ class BpeDataset:
 
 def main():
     ds = BpeDataset([
-        ('../data/code_all_bpe.txt', 0.4),
+        ('../data/code_github_bpe.txt', 0.4),
+        ('../data/code_all_bpe.txt', 0.2),
         ('../data/distill_bpe.txt', 0.2),
         ('../data/knowledge_bpe.txt', 0.1),
         ('../data/tinystories_bpe.txt', 0.3),

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>Vexel</title>
+<style>
+body{font-family:monospace;max-width:800px;margin:40px auto;padding:20px}
+textarea{width:100%;height:120px;font-family:monospace;font-size:14px}
+button{margin-top:10px;padding:10px 30px;font-size:16px;cursor:pointer}
+#response{margin-top:20px;padding:15px;background:#f4f4f4;border-radius:6px;white-space:pre-wrap;min-height:80px}
+</style></head>
+<body>
+<h2>Vexel 代码补全</h2>
+<p style="color:#666;font-size:13px">输入代码前缀，模型续写（6.85M 参数，效果有限）</p>
+<textarea id="prompt" placeholder="def is_prime(n):"></textarea>
+<button onclick="send()">生成</button>
+<div id="response">等待输入...</div>
+<script>
+async function send(){
+  const p=document.getElementById('prompt').value;
+  const r=document.getElementById('response');
+  r.textContent='生成中...';
+  try{
+    const res=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})});
+    const d=await res.json();
+    r.textContent=d.response||'(空)';
+  }catch(e){r.textContent='失败: '+e}
+}
+document.getElementById('prompt').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter')send()});
+</script>
+</body>
+</html>
