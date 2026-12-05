@@ -1,15 +1,36 @@
+# Rust build output
 target/
-.DS_Store
-*.bak
-*.so
-*.pyc
+
+# Python bytecode and native extension modules
 __pycache__/
+*.py[cod]
+*.so
+
+# Python packaging and test artifacts
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
 .venv/
 venv/
+
+# Local environment variables
 .env
 .env.*
 !.env.example
+
+# Editor and operating-system files
 .vscode/
 .idea/
+.DS_Store
+
+# Large, local datasets and model checkpoints
 data/
 *.pt
+
+# Temporary backup files
+*.bak
