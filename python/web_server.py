@@ -5,9 +5,9 @@ from bpe import BPE
 
 app = Flask(__name__)
 bpe = BPE().load('../data/bpe.json')
-cfg = GPTConfig(vocab=4000, seq_len=256, d_model=256, n_layers=6, n_heads=8)
+cfg = GPTConfig(vocab=4000, seq_len=256, d_model=512, n_layers=8, n_heads=8)
 model = GPT(cfg).to('mps')
-model.load_state_dict(torch.load('../ckpt_bpe.pt', map_location='mps'))
+model.load_state_dict(torch.load('../ckpt_bpe_step5000.pt', map_location='mps'))
 model.eval()
 print("model loaded")
 

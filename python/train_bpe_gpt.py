@@ -53,7 +53,7 @@ def main():
     ])
 
     vocab_size = 4000
-    cfg = GPTConfig(vocab=vocab_size, seq_len=256, d_model=256, n_layers=6, n_heads=8)
+    cfg = GPTConfig(vocab=vocab_size, seq_len=256, d_model=768, n_layers=12, n_heads=12)
     model = GPT(cfg).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"params: {n_params/1e6:.2f}M, vocab: {vocab_size}")
@@ -64,7 +64,8 @@ def main():
     prompt_tokens = bpe.encode("### 代码\ndef train(\n### 补全\n")
     prompt_t = torch.tensor([prompt_tokens], dtype=torch.long, device=device)
 
-    batch_size = 16
+    batch_size = 4
+    accum_steps = 4   # 等效 batch=16，显存占用 1/4
     max_steps = 6000
     warmup = 300
     max_lr = 1e-3
@@ -76,14 +77,18 @@ def main():
         for g in opt.param_groups: g["lr"] = lr
 
         model.train()
-        xs, ys = ds.sample_batch(cfg.seq_len, batch_size)
-        x = torch.tensor(xs, dtype=torch.long, device=device)
-        y = torch.tensor(ys, dtype=torch.long, device=device)
-        _, loss = model(x, y)
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        total_loss = 0.0
+        for _micro in range(accum_steps):
+            xs, ys = ds.sample_batch(cfg.seq_len, batch_size)
+            x = torch.tensor(xs, dtype=torch.long, device=device)
+            y = torch.tensor(ys, dtype=torch.long, device=device)
+            _, loss = model(x, y)
+            (loss / accum_steps).backward()
+            total_loss += loss.item() / accum_steps
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
+        loss = type('L', (), {'item': lambda self: total_loss})()
 
         if step % 1000 == 0 and step > 0:
             torch.save(model.state_dict(), f'../ckpt_bpe_step{step}.pt')
