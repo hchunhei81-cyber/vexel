@@ -1,6 +1,15 @@
-/target
+target/
 .DS_Store
 *.bak
 *.so
 *.pyc
+__pycache__/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
 data/
+*.pt
