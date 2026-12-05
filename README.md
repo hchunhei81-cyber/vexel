@@ -1,193 +1,605 @@
-============================================================
-VEXEL — 从零手写 Transformer 引擎
-============================================================
+# Vexel
 
-一个从标量自动微分开始，逐步构建到完整 GPT 的 Rust + Python 项目。
-不依赖 HuggingFace，不调用 nn.Transformer，每一行 autograd 都是手写的。
+Vexel is a small, from-scratch language-model learning project implemented across Rust and Python.
 
-------------------------------------------------------------
-目录结构
-------------------------------------------------------------
+It combines:
 
-vexel/
-├── Cargo.toml                  Rust crate 配置
-├── build.rs                    PyO3 链接配置（macOS）
-├── pyproject.toml              maturin 配置
-├── src/
-│   ├── lib.rs                  标量 Tape + 模块入口
-│   ├── tensor.rs               2D Tensor：matmul/transpose/broadcast/gather
-│   ├── ops.rs                  算子前向+反向：softmax/softmax_ce/layernorm/relu 等
-│   ├── tensor_tape.rs          张量级 autograd（枚举式 tape）
-│   ├── attention.rs            单头/多头 causal attention + Transformer block
-│   └── python.rs               PyO3 绑定：Tensor + TensorTape
-├── tests/
-│   ├── gradcheck.rs            标量 autograd 梯度检查
-│   ├── tensor_gradcheck.rs     matmul 有限差分
-│   ├── json_replay.rs          numpy golden 对拍
-│   ├── softmax_ce.rs           softmax_ce 前向/反向/数值稳定
-│   ├── layernorm.rs            LayerNorm 前向/反向
-│   ├── gather.rs               gather_rows 前向/scatter_add 反向
-│   ├── attention.rs            单头 causal attention 前向/反向
-│   ├── transformer.rs          Transformer block shape + 有限差分
-│   └── mlp_xor.rs              2 层 MLP 过拟合 XOR
-├── python/
-│   ├── vexel/                  Python 包（maturin 生成 .so）
-│   ├── tokenizer.py            字符级 tokenizer
-│   ├── data.py                 数据管道
-│   ├── data_mix.py             多领域数据混合
-│   ├── gpt.py                  手写 GPT 骨架（forward + generate）
-│   ├── optim.py                AdamW
-│   ├── train.py                Rust 引擎 XOR/冒烟训练
-│   ├── train_torch.py          PyTorch 对照线（MPS）
-│   ├── train_v2.py             阶段 1：25M 多领域 GPT
-│   ├── smoke_train.py          固定 target 收敛验证
-│   └── attention_demo.py       单头 attention numpy 对拍
-└── data/
-    ├── shakespeare.txt         tiny shakespeare（1.1M chars）
-    ├── zh_prose.txt            中文占位（阶段 1）
-    └── code.txt                本地代码片段
+- a minimal 2D tensor engine and reverse-mode automatic differentiation in Rust;
+- PyO3 bindings that expose tensors and a tape-based autograd system to Python;
+- a character-level GPT implementation in Rust-compatible Python interfaces;
+- PyTorch GPT implementations for practical training and generation;
+- byte-pair encoding (BPE), mixed-domain datasets, checkpoint conversion, and Rust-side inference;
+- a small Flask and HTML chat demo for code completion.
 
-------------------------------------------------------------
-环境准备
-------------------------------------------------------------
+The project is designed for learning and experimentation rather than as a production inference framework. It intentionally keeps tensor shapes, broadcasting, parameter layouts, and training paths explicit and easy to inspect.
 
-# 1. Rust + maturin
-cargo --version          # 需要 1.60+
-pip install maturin
+## Languages
 
-# 2. Python 3.12 环境（PyO3 0.22 不支持 3.14）
-conda create -n vexel python=3.12 -y
-conda activate vexel
-pip install numpy torch
+- [English README](README.md)
+- [中文说明](README.zh.md)
 
-# 3. 构建 Python 扩展
-cd /Users/otis/vexel
-maturin develop --release
+## Project status
 
-# 4. 验证
-python -c "import vexel; print(vexel.TensorTape)"
+- **Rust core:** usable 2D tensor operations, autograd, and a Rust GPT forward pass.
+- **Python bindings:** built with PyO3 and maturin; Python can create tensors and build computation tapes.
+- **PyTorch training:** supports character-level and BPE-based GPT training.
+- **Rust inference:** loads exported JSON weights and performs GPT forward inference.
+- **Web demo:** serves generated text through Flask, with Apple Silicon/MPS support in the default script.
+- **Performance:** small- and educational-scale only. The Rust matmul and training core are not optimized for large models.
+
+No pretrained model is guaranteed to produce coherent or factually accurate answers. The included checkpoints are artifacts for experimentation and the chat UI explicitly describes the model quality as limited.
+
+## Features
+
+### Rust tensor engine
+
+- 2D row-major `Tensor` storage with `[rows, cols]` shapes
+- matrix multiplication
+- element-wise addition
+- transpose, scale, sum, split, and column concatenation
+- ReLU and softmax
+- layer normalization
+- row gathering for embedding lookup
+- softmax cross-entropy
+- reverse-mode gradient calculation through `TensorTape`
+- per-node operator tracing and gradient inspection
+
+### PyO3/Python API
+
+The compiled module exposes:
+
+- `vexel.Tensor`
+- `vexel.TensorTape`
+
+Tensor operations are exchanged as nested Python lists through `Tensor.tolist()`. This is intentionally non-zero-copy and easy to inspect.
+
+### GPT implementations
+
+The repository contains several related implementations:
+
+| Implementation | Purpose |
+|---|---|
+| `python/gpt.py` | Character-level GPT with the Rust `TensorTape` used for autograd |
+| `python/train_torch.py` | Readable PyTorch GPT class and character-level training loop |
+| `python/train_v2.py` | Mixed-dataset PyTorch training |
+| `python/train_bpe_gpt.py` | BPE-based training and checkpoint tracking |
+| `src/inference.rs` | Rust GPT forward pass using exported JSON weights |
+| `python/web_server.py` | Flask inference demo for code completion |
+
+All implementations use token embeddings, learned positional embeddings, pre-norm-style blocks, causal multi-head attention, a ReLU feed-forward network, final layer normalization, and a tied-independent LM head (no final head tie).
+
+## Repository layout
+
+```text
+src/
+  tensor.rs       2D tensor implementation
+  ops.rs          forward tensor operations
+  tensor_tape.rs  tape nodes and backward pass
+  attention.rs    attention-related utilities
+  inference.rs    Rust GPT forward inference
+  python.rs       PyO3 class/module bindings
+  main.rs         placeholder Rust binary
+
+python/
+  gpt.py              Rust-autograd character GPT
+  train.py            Rust-autograd Shakespeare training
+  train_torch.py      PyTorch GPT and character training
+  train_v2.py         mixed-domain PyTorch training
+  bpe.py              byte-pair encoder
+  train_bpe.py        BPE corpus preparation
+  train_bpe_gpt.py    BPE GPT training
+  export_to_json.py   export checkpoint tensors for Rust inference
+  web_server.py       Flask server
+  chat.html           browser chat UI
+
+tests/
+  Rust unit and gradient-check tests
+
+data/
+  Training, validation, tokenized, and exported-weight data
+```
+
+## Requirements
+
+### Rust
+
+- Rust 1.70 or newer is recommended
+- Cargo
+- A working C/C++ build toolchain
+
+### Python
+
+- Python 3.9 or newer
+- `maturin`
+- PyTorch for training and the Flask demo
+- Flask for `python/web_server.py`
+
+For macOS Apple Silicon, PyTorch MPS support is available when running a supported macOS/PyTorch combination.
+
+Example package installation:
+
+```bash
+python3 -m pip install --upgrade pip
+python3 -m pip install maturin torch flask
+```
+
+PyTorch installation should be selected according to your platform and CUDA or MPS requirements. The standard `pip install torch` command is usually sufficient on macOS, but PyTorch's official platform instructions may be preferable for CUDA systems.
+
+## Quick start
+
+### 1. Clone and enter the repository
+
+```bash
+git clone https://github.com/hchunhei81-cyber/vexel.git
+cd vexel
+```
+
+### 2. Run the Rust test suite
+
+```bash
 cargo test
+```
 
-------------------------------------------------------------
-Rust 引擎
-------------------------------------------------------------
+Useful individual test targets include:
 
-# 全量测试（约 20 个）
-cargo test
+```bash
+cargo test --test tensor_gradcheck
+cargo test --test transformer
+cargo test --test inference
+```
 
-# 单个模块
-cargo test attention -- --nocapture
-cargo test layernorm -- --nocapture
+The inference test loads `data/vexel_weights.json`, creates token IDs `[0, 1, 2, 3]`, and verifies that forward logits have shape `[4, 4000]`.
 
-# 有限差分梯度检查
-cargo test *_finite_diff -- --nocapture
+### 3. Build and install the Python extension
 
-引擎核心：
-- src/lib.rs       标量 Tape（f64 节点 + 枚举 op）
-- src/tensor_tape.rs  张量 Tape（Tensor 节点 + 枚举 op）
-- 所有算子：前向 + 反向 + 有限差分验证
-- 支持：matmul / add(broadcast) / tanh / relu / softmax /
-        softmax_ce / transpose / scale / sum / layernorm /
-        split_cols / concat_cols / gather_rows
+For an editable development build:
 
-------------------------------------------------------------
-Python 对照线
-------------------------------------------------------------
+```bash
+python3 -m maturin develop --release
+```
 
-# PyTorch MPS 对照（同配置，验证 Rust 数值正确）
+If this command is not in `PATH`, invoke it as:
+
+```bash
+python3 -m maturin develop --release
+```
+
+To build a wheel instead:
+
+```bash
+python3 -m maturin build --release
+```
+
+Install the wheel with:
+
+```bash
+python3 -m pip install target/wheels/*.whl
+```
+
+The Python package is sourced from `python/`, and the native module name is `vexel.vexel`.
+
+### 4. Try the Rust/Python tensor API
+
+The package currently exposes 2D tensors and the tape API:
+
+```python
+import vexel
+
+x = vexel.Tensor([[1.0, 2.0], [3.0, 4.0]])
+y = vexel.Tensor([[5.0, 6.0], [7.0, 8.0]])
+
+tape = vexel.TensorTape()
+x_node = tape.leaf(x)
+y_node = tape.leaf(y)
+z_node = tape.add(x_node, y_node)
+
+print(x.shape)
+print(tape.data(z_node).tolist())
+
+tape.backward(z_node)
+print(tape.grad(x_node).tolist())
+print(tape.grad(y_node).tolist())
+```
+
+Tensor constructors require a non-empty rectangular list. The current implementation supports two-dimensional tensors only.
+
+## Rust/Python training
+
+The Rust-backed character-level trainer works on `data/shakespeare.txt`.
+
+Because the script uses paths relative to the current working directory, run it from `python/`:
+
+```bash
 cd python
-python train_torch.py
+python3 train.py
+```
 
-# 阶段 1：25M 参数多领域 GPT
-python train_v2.py
+What it does:
 
-# 固定 target 冒烟（验证训练管线）
-python smoke_train.py
+1. loads and character-tokenizes Shakespeare text;
+2. creates a character vocabulary;
+3. splits the IDs into train and validation sets;
+4. initializes a GPT-style parameter set;
+5. builds each forward graph in a `TensorTape`;
+6. computes softmax cross-entropy;
+7. performs reverse-mode backpropagation;
+8. updates parameters with AdamW;
+9. periodically prints validation loss and generated text.
 
-PyTorch 线用 nn.Module 实现，配置和 Rust 线完全一致，
-用于快速验证 loss 趋势和生成质量。
+Default character GPT configuration:
 
-------------------------------------------------------------
-已完成的里程碑
-------------------------------------------------------------
+| Setting | Default |
+|---|---:|
+| Sequence length | 64 |
+| Model width | 128 |
+| Layers | 4 |
+| Attention heads | 4 |
+| FFN multiplier | 4 |
+| Training steps | 3000 |
 
-Day 1  标量 autograd（2 测试）
-Day 2  Tensor + matmul 前/反向（3 测试）
-Day 3  softmax_ce + broadcast add + MLP XOR（5 测试）
-Day 4  PyO3 桥接 + Python XOR 收敛（1 测试）
-Day 5  transpose/scale/softmax/sum + causal attention（2 测试）
-Day 6  LayerNorm + ReLU + split/concat + 多头 + Transformer block（4 测试）
-Day 7  gather_rows + 完整 GPT forward + AdamW（3 测试）
-       固定 target 收敛到 0.0037，管线验证通过
-Day 8  PyTorch MPS 对照线 + 阶段 1 多领域训练
-       batch=16：val 1.78 → 阶段 1 val 0.70（中文重复，失真）
-       调整权重后重训：预期 val 1.0-1.2（真实能力）
+This path depends on both maturin and the `vexel` Python extension:
 
-------------------------------------------------------------
-关键设计决策
-------------------------------------------------------------
+```bash
+python3 -m maturin develop --release
+cd python
+python3 train.py
+```
 
-1. Tape 设计：枚举式 op，不用 Box<dyn Fn>
-   理由：Rust 借用规则下 dyn Fn 难管理，枚举更透明
+## PyTorch training
 
-2. 每步新建 Tape
-   理由：避免节点无限累积，教学版最清晰的生命周期
+### Character-level GPT
 
-3. 2D Tensor，不做 N 维
-   理由：attention 用 split/concat 循环处理多头，
-         Day 6 验证可行，N 维等真正需要时再上
+Run:
 
-4. batch 放 Python 循环，Rust 侧单序列
-   理由：PyO3 传 Vec<BlockParams> 麻烦，
-         Python 编排更灵活
+```bash
+cd python
+python3 train_torch.py
+```
 
-5. AdamW 放 Python
-   理由：优化器逻辑简单、改得勤、性能不是瓶颈
+This script trains on `data/shakespeare.txt` with a character tokenizer and selects MPS on Apple Silicon when available, otherwise CPU.
 
-6. PyO3 暴露最小 API
-   理由：Tensor + TensorTape 两个类，
-         Python 侧完全控制编排
+### Mixed-domain GPT
 
-------------------------------------------------------------
-已知限制
-------------------------------------------------------------
+Run:
 
-- 字符级 tokenizer：中文 vocab 大，信息密度低
-- batch_size=1 时梯度噪声大（Rust 线）
-- 中文数据是占位（《道德经》重复），真实中文需要几 MB 语料
-- 代码数据仅 21K token，模型学不到代码能力
-- 25M 参数模型无法覆盖物理/化学等专业领域
-  需要 1B+ 参数 + 对应领域数据
+```bash
+cd python
+python3 train_v2.py
+```
 
-------------------------------------------------------------
-阶段 2+ 规划
-------------------------------------------------------------
+The mixed dataset uses the following default weighted sources:
 
-阶段 2  手写 BPE tokenizer（vocab 8000-32000）
-        需要：下载真实多领域数据（tiny stories / 中文维基 / The Stack 子集）
+| Source | Weight |
+|---|---:|
+| code | 0.4 |
+| distilled code SFT | 0.4 |
+| TinyStories | 0.1 |
+| knowledge SFT | 0.1 |
 
-阶段 3  SFT（指令微调）
-        数据：Alpaca 52K / GSM8K / CodeAlpaca
-        目标：按指令回答、写简单函数、两步推理
+The script defaults to 4000 training steps and saves:
 
-阶段 4  可验证奖励的 RL
-        数学：答案匹配 reward，GRPO/PPO
-        代码：单元测试通过率 reward
-        这是能力跃迁的关键
+- `python/ckpt_v2_step1000.pt`
+- `python/ckpt_v2_step2000.pt`
+- `python/ckpt_v2_step3000.pt`
+- `python/ckpt_v2_step4000.pt`
+- `python/ckpt_v2_final.pt`
 
-阶段 5  推理时增强
-        CoT / self-consistency / best-of-N / 工具调用
+Due to relative paths, run the script from `python/`.
 
-------------------------------------------------------------
-参考
-------------------------------------------------------------
+## BPE workflow
 
-- Karpathy: micrograd, minGPT, nanoGPT
-- PyO3 文档: https://pyo3.rs
-- Maturin: https://maturin.rs
-- LayerNorm 反向推导: https://arxiv.org/abs/1607.06450
-- Attention: https://arxiv.org/abs/1706.03762
+### 1. Train a BPE tokenizer
 
-------------------------------------------------------------
-Vexel — 每一行都手写，每一个梯度都验证过。
-------------------------------------------------------------
+From the repository root:
+
+```bash
+cd python
+python3 train_bpe.py
+```
+
+The script combines code, TinyStories, and knowledge text, uses the first 5 million characters as tokenizer training text, trains a 4000-token vocabulary, and writes `data/bpe.json`.
+
+Run the script from `python/` because the file paths begin with `data/` and `../data/` in the surrounding project scripts.
+
+### 2. Prepare BPE-tokenized text
+
+The repository includes several preparation utilities:
+
+```bash
+cd python
+python3 prepare_bpe_data.py
+python3 prepare_bpe_data_fast.py
+python3 prepare_code_all.py
+python3 prepare_code_completion.py
+python3 prepare_knowledge_sft.py
+```
+
+Many preparation scripts assume a particular corpus layout, so inspect and update input/output paths before using them with new data.
+
+### 3. Train a BPE GPT
+
+From `python/`:
+
+```bash
+python3 train_bpe_gpt.py
+```
+
+The BPE training script uses:
+
+| Setting | Default |
+|---|---:|
+| Vocabulary | 4000 |
+| Sequence length | 256 |
+| Model width | 512 |
+| Layers | 8 |
+| Attention heads | 8 |
+| Training steps | 6000 |
+| Batch size | 8 |
+| Gradient accumulation | 4 |
+
+The script:
+
+- mixes BPE-tokenized code, distilled code, knowledge, and TinyStories data;
+- loads `../best_ckpt.pt` at startup;
+- continues training from that checkpoint;
+- saves periodic step checkpoints as `../ckpt_bpe_step*.pt`;
+- tracks the lowest validation loss and updates `../best_ckpt.pt`;
+- writes `../ckpt_bpe.pt` at the end.
+
+To start from an existing checkpoint, preserve the loaded checkpoint and verify that its architecture matches the BPE configuration. Starting with incompatible dimensions or checkpoint keys will fail.
+
+## Export weights for Rust
+
+The Rust inference test expects `data/vexel_weights.json`.
+
+From `python/`:
+
+```bash
+python3 export_to_json.py
+```
+
+The default export script loads `../ckpt_bpe_step5000.pt` on CPU and exports a 4000-vocab, 256-context, 256-width, 6-layer/8-head layout. Its explicit configuration is:
+
+Verify these settings against the checkpoint before changing models:
+
+```python
+cfg = {
+    "vocab_size": 4000,
+    "seq_len": 256,
+    "d_model": 256,
+    "n_layers": 6,
+    "n_heads": 8,
+    "ffn_mult": 4,
+    "eps": 1e-5,
+}
+```
+
+The exported file is JSON containing:
+
+- model configuration;
+- token embeddings;
+- positional embeddings;
+- per-block attention and FFN weights;
+- final layer-normalization parameters;
+- LM head weights.
+
+For a different checkpoint, update both the `torch.load()` path and the exported configuration. Rust inference depends on exact tensor names and dimensions.
+
+Then test Rust inference:
+
+```bash
+cargo test --test inference
+```
+
+## Browser demo
+
+The Flask demo is tuned for a BPE GPT and expects the following files:
+
+- `../data/bpe.json`
+- `../best_ckpt.pt`
+
+Start it from `python/`:
+
+```bash
+cd python
+python3 web_server.py
+```
+
+Then open:
+
+```text
+http://127.0.0.1:5000
+```
+
+The server:
+
+- loads the BPE tokenizer;
+- constructs a 4000-vocab GPT with width 512, 8 layers, 8 heads, and 256 context;
+- loads the checkpoint onto MPS;
+- wraps prompts in `### 代码` and `### 补全`;
+- generates up to 150 tokens;
+- trims the response at a Markdown-style separator.
+
+The default demo requires macOS with PyTorch MPS. To run on CPU, update both model and checkpoint placement in `web_server.py`:
+
+```python
+device = "cpu"
+model = GPT(cfg).to(device)
+model.load_state_dict(torch.load("../best_ckpt.pt", map_location=device))
+```
+
+Avoid MPS mapping when running outside macOS. The demo's default endpoint is intentionally bound to `127.0.0.1` only.
+
+## Checkpoints and data
+
+Included files may be large and were likely generated as training artifacts:
+
+- `best_ckpt.pt`
+- `ckpt_bpe.pt`
+- `ckpt_bpe_step1000.pt` through `ckpt_bpe_step5000.pt`
+- `python/ckpt_v2_final.pt`
+- `python/ckpt_v2_step*.pt`
+- `data/vexel_weights.json`
+
+Checkpoints are not API guarantees. Inspect or re-export a checkpoint after changing:
+
+- vocabulary size;
+- context length;
+- model width;
+- layer count;
+- attention-head count;
+- FFN multiplier;
+- checkpoint key names.
+
+Keep backup copies of checkpoints before training scripts overwrite them.
+
+## Running tests
+
+Run all Rust tests:
+
+```bash
+cargo test
+```
+
+Run a release build:
+
+```bash
+cargo build --release
+```
+
+Representative test targets:
+
+- `attention`
+- `gather`
+- `gradcheck`
+- `inference`
+- `json_replay`
+- `layernorm`
+- `mlp_xor`
+- `softmax_ce`
+- `tensor_gradcheck`
+- `transformer`
+
+List test targets with:
+
+```bash
+ls tests
+```
+
+## Known limitations
+
+- Tensor support is limited to `[rows, cols]` and does not include arbitrary views or broadcasting in every dimension.
+- Matmul is a straightforward CPU implementation.
+- Rust forward inference has no KV cache.
+- Rust inference does not implement BPE decoding or CLI generation.
+- The Rust executable in `src/main.rs` is only a placeholder.
+- Python generation does not expose arbitrary sampling parameters in every script.
+- Several scripts use fixed relative paths and assume execution from `python/`.
+- Some scripts hard-code MPS and may need device edits for CPU or CUDA environments.
+- Checkpoint architectures must be matched manually.
+- JSON weight export is verbose and not suitable for production distribution.
+- Training scripts may overwrite checkpoints in place.
+- Generated text may be incorrect, repetitive, unsafe, or factually misleading.
+
+## Development notes
+
+- The Rust library name is `vexel`.
+- The crate exposes PyO3 classes from `src/python.rs`.
+- Maturin maps the native extension into the `vexel` Python package.
+- The 2D tensor API accepts nested lists only in the PyO3 constructor.
+- Gradients are stored directly on each `TensorTape` node.
+- Operator names can be inspected with `TensorTape.op_name(index)`.
+
+Example:
+
+```python
+import vexel
+
+tape = vexel.TensorTape()
+print(len(tape))
+node = tape.leaf(vexel.Tensor([[1.0, 2.0]]))
+print(tape.op_name(node))
+```
+
+## Troubleshooting
+
+### `ModuleNotFoundError: No module named 'vexel'`
+
+Build and install the extension from the repository root:
+
+```bash
+python3 -m maturin develop --release
+```
+
+Activate the correct virtual environment before running scripts.
+
+### `torch.load()` cannot find a checkpoint
+
+Scripts commonly use paths such as `../best_ckpt.pt` or `../ckpt_bpe.pt`. Run those scripts from `python/`:
+
+```bash
+cd python
+python3 train_bpe_gpt.py
+```
+
+### Shape or missing-key checkpoint errors
+
+Compare the script's `GPTConfig` with the saved state dictionary. Verify:
+
+```text
+vocab
+seq_len
+d_model
+n_layers
+n_heads
+ffn_mult
+eps
+```
+
+Checkpoint state keys must match the model class used to load them.
+
+### MPS/device errors
+
+For CPU:
+
+```python
+device = "cpu"
+model = model.to(device)
+```
+
+Also change `torch.load(..., map_location=device)` and every input tensor's device.
+
+### Rust weight loading panics
+
+Check:
+
+- `data/vexel_weights.json` exists;
+- the JSON config dimensions match the checkpoint;
+- every weight key listed in `GptWeights::load()` is present;
+- 1D vectors were exported in the expected `(d, 1)` representation.
+
+## Contributing
+
+Contributions are welcome in:
+
+- tensor operator coverage;
+- autograd gradient correctness;
+- attention and transformer tests;
+- Rust/PyTorch parity checks;
+- device support;
+- checkpoint tooling;
+- clearer training and preparation scripts;
+- documentation and examples.
+
+Before submitting changes:
+
+```bash
+cargo test
+cargo fmt --check
+```
+
+Keep behavior changes focused and add a Rust test for a new operator or gradient rule.
+
+## License
+
+No license file is currently included. If you plan to reuse or redistribute this project, add and confirm an appropriate open-source license for the repository.
