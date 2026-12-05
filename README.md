@@ -602,4 +602,4 @@ Keep behavior changes focused and add a Rust test for a new operator or gradient
 
 ## License
 
-No license file is currently included. If you plan to reuse or redistribute this project, add and confirm an appropriate open-source license for the repository.
+This project is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full license text.

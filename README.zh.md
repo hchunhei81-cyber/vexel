@@ -604,4 +604,4 @@ cargo fmt --check
 
 ## 许可证
 
-仓库目前没有包含许可证文件。若计划复用或再分发本项目，请先添加并确认合适的开源许可证。
+本项目采用 Apache License 2.0 许可证。完整条款请参阅 [LICENSE](LICENSE)。
