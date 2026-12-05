@@ -45,7 +45,8 @@ class BpeDataset:
 
 def main():
     ds = BpeDataset([
-        ('../data/code_github_bpe.txt', 0.4),
+        ('../data/code_instruction_sft_bpe.txt', 0.3),
+        ('../data/code_github_bpe.txt', 0.3),
         ('../data/code_all_bpe.txt', 0.2),
         ('../data/distill_bpe.txt', 0.2),
         ('../data/knowledge_bpe.txt', 0.1),
@@ -53,8 +54,9 @@ def main():
     ])
 
     vocab_size = 4000
-    cfg = GPTConfig(vocab=vocab_size, seq_len=256, d_model=768, n_layers=12, n_heads=12)
+    cfg = GPTConfig(vocab=vocab_size, seq_len=256, d_model=512, n_layers=8, n_heads=8)
     model = GPT(cfg).to(device)
+    model.load_state_dict(torch.load('../best_ckpt.pt', map_location=device))
     n_params = sum(p.numel() for p in model.parameters())
     print(f"params: {n_params/1e6:.2f}M, vocab: {vocab_size}")
 
@@ -64,12 +66,13 @@ def main():
     prompt_tokens = bpe.encode("### 代码\ndef train(\n### 补全\n")
     prompt_t = torch.tensor([prompt_tokens], dtype=torch.long, device=device)
 
-    batch_size = 4
+    batch_size = 8
     accum_steps = 4   # 等效 batch=16，显存占用 1/4
-    max_steps = 6000
+    max_steps = 2000
     warmup = 300
-    max_lr = 1e-3
+    max_lr = 5e-4
     min_lr = 1e-4
+    best_val = float('inf')
     t0 = time.time()
 
     for step in range(max_steps):
@@ -101,7 +104,12 @@ def main():
                 xv = torch.tensor(xs_v, dtype=torch.long, device=device)
                 yv = torch.tensor(ys_v, dtype=torch.long, device=device)
                 _, loss_v = model(xv, yv)
-            print(f"step {step:5d}  train {loss.item():.4f}  val {loss_v.item():.4f}  lr {lr:.2e}  ({elapsed:.0f}s)")
+            val_loss = loss_v.item()
+            if val_loss < best_val:
+                best_val = val_loss
+                torch.save(model.state_dict(), '../best_ckpt.pt')
+                print(f"  ** new best val {best_val:.4f}, saved best_ckpt.pt")
+            print(f"step {step:5d}  train {loss.item():.4f}  val {val_loss:.4f}  lr {lr:.2e}  ({elapsed:.0f}s)")
 
         if step % 1000 == 0 or step == max_steps - 1:
             model.eval()

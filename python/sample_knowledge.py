@@ -10,7 +10,6 @@ def is_valid_leaf(leaf):
     if re.match(r'^[a-zA-Z]\s*=', leaf): return False
     return True
 
-import re
 
 def is_valid_leaf(leaf):
     if len(leaf) < 3: return False
