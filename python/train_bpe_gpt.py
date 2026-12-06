@@ -45,8 +45,8 @@ class BpeDataset:
 
 def main():
     ds = BpeDataset([
-        ('../data/code_instruction_sft_bpe.txt', 0.3),
-        ('../data/code_github_bpe.txt', 0.3),
+        ('../data/python_extra_bpe.txt', 0.5),
+        ('../data/code_github_bpe.txt', 0.2),
         ('../data/code_all_bpe.txt', 0.2),
         ('../data/distill_bpe.txt', 0.2),
         ('../data/knowledge_bpe.txt', 0.1),
@@ -68,9 +68,9 @@ def main():
 
     batch_size = 8
     accum_steps = 4   # Equivalent to batch size 16 with one-quarter of the memory use.
-    max_steps = 2000
+    max_steps = 4000
     warmup = 300
-    max_lr = 5e-4
+    max_lr = 2e-4
     min_lr = 1e-4
     best_val = float('inf')
     t0 = time.time()
@@ -93,7 +93,7 @@ def main():
         opt.step()
         loss = type('L', (), {'item': lambda self: total_loss})()
 
-        if step % 1000 == 0 and step > 0:
+        if step % 500 == 0 and step > 0:
             torch.save(model.state_dict(), f'../ckpt_bpe_step{step}.pt')
 
         if step % 500 == 0 or step == max_steps - 1:
