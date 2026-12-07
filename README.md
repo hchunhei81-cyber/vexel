@@ -23,7 +23,7 @@ The project is designed for learning and experimentation rather than as a produc
 - **Rust core:** usable 2D tensor operations, autograd, and a Rust GPT forward pass.
 - **Python bindings:** built with PyO3 and maturin; Python can create tensors and build computation tapes.
 - **PyTorch training:** supports character-level and BPE-based GPT training.
-- **Rust inference:** loads exported JSON weights and performs GPT forward inference.
+- **Rust inference:** includes a Rayon-backed full-sequence forward pass and a separate Metal-backed incremental path with a KV cache.
 - **Web demo:** serves generated text through Flask, with Apple Silicon/MPS support in the default script.
 - **Performance:** small- and educational-scale only. The Rust matmul and training core are not optimized for large models.
 
@@ -50,8 +50,10 @@ The compiled module exposes:
 
 - `vexel.Tensor`
 - `vexel.TensorTape`
+- `vexel.PyGptWeights` for incremental inference using exported JSON weights
 
 Tensor operations are exchanged as nested Python lists through `Tensor.tolist()`. This is intentionally non-zero-copy and easy to inspect.
+`PyGptWeights` is a separate inference interface: it accepts one token ID and position per call and requires an Apple Metal device.
 
 ### GPT implementations
 
@@ -63,7 +65,8 @@ The repository contains several related implementations:
 | `python/train_torch.py` | Readable PyTorch GPT class and character-level training loop |
 | `python/train_v2.py` | Mixed-dataset PyTorch training |
 | `python/train_bpe_gpt.py` | BPE-based training and checkpoint tracking |
-| `src/inference.rs` | Rust GPT forward pass using exported JSON weights |
+| `src/inference.rs` | Rust full-sequence GPT forward pass using exported JSON weights |
+| `src/fast_inference.rs` | Incremental Rust inference with a per-layer KV cache and Metal matmul |
 | `python/web_server.py` | Flask inference demo for code completion |
 
 All implementations use token embeddings, learned positional embeddings, pre-norm-style blocks, causal multi-head attention, a ReLU feed-forward network, final layer normalization, and a tied-independent LM head (no final head tie).
@@ -77,6 +80,7 @@ src/
   tensor_tape.rs  tape nodes and backward pass
   attention.rs    attention-related utilities
   inference.rs    Rust GPT forward inference
+  fast_inference.rs Metal-backed incremental inference and KV cache
   python.rs       PyO3 class/module bindings
   main.rs         placeholder Rust binary
 
@@ -90,6 +94,7 @@ python/
   train_bpe_gpt.py    BPE GPT training
   export_to_json.py   export checkpoint tensors for Rust inference
   web_server.py       Flask server
+  web_server_fast.py  Flask demo using cached Rust inference
   chat.html           browser chat UI
 
 tests/
@@ -358,7 +363,7 @@ From `python/`:
 python3 export_to_json.py
 ```
 
-The default export script loads `../ckpt_bpe_step5000.pt` on CPU and exports a 4000-vocab, 256-context, 256-width, 6-layer/8-head layout. Its explicit configuration is:
+The default export script loads `../best_ckpt.pt` on CPU and exports a 4000-vocabulary, 256-context, 512-width, 8-layer/8-head layout. Its explicit configuration is:
 
 Verify these settings against the checkpoint before changing models:
 
@@ -366,8 +371,8 @@ Verify these settings against the checkpoint before changing models:
 cfg = {
     "vocab_size": 4000,
     "seq_len": 256,
-    "d_model": 256,
-    "n_layers": 6,
+    "d_model": 512,
+    "n_layers": 8,
     "n_heads": 8,
     "ffn_mult": 4,
     "eps": 1e-5,
@@ -390,6 +395,39 @@ Then test Rust inference:
 ```bash
 cargo test --test inference
 ```
+
+### Choose a Rust inference path
+
+The repository has two Rust forward-pass interfaces with different trade-offs:
+
+| Path | Interface | Hardware and behavior |
+|---|---|---|
+| Full-sequence | Rust `GptWeights::forward(&[token_ids])` | Computes logits for every input position; no KV cache. The implementation uses Rayon for CPU matrix multiplication. |
+| Incremental | Python `vexel.PyGptWeights` backed by `FastGptWeights` | Computes logits for one token at a time and retains keys/values between calls. Its matmul uses Apple Metal and converts operands to `f32`; it requires a working Metal device. |
+
+Both paths consume token IDs and exported JSON weights; neither performs BPE tokenization or text decoding. Keep the tokenizer and checkpoint vocabulary aligned. For the incremental interface, call `reset_cache()` before a new prompt. Feed the prompt tokens in order with positions starting at zero, then pass each generated token at the next position:
+
+```python
+import vexel
+
+model = vexel.PyGptWeights("data/vexel_weights.json")
+model.reset_cache()
+
+prompt_token_ids = [0, 1, 2]  # Replace with IDs from the matching tokenizer.
+logits = []
+for position, token_id in enumerate(prompt_token_ids):
+    logits = model.forward(token_id, position)
+
+generated = []
+for position in range(len(prompt_token_ids), min(len(prompt_token_ids) + 20, 256)):
+    next_token_id = max(range(len(logits)), key=logits.__getitem__)
+    generated.append(next_token_id)
+    logits = model.forward(next_token_id, position)
+```
+
+The current Python binding allocates a 256-position KV cache. Keep the prompt plus generated continuation within those positions. `forward()` returns one vocabulary-sized logits vector; the example uses greedy selection only and does not include temperature, top-k, or top-p sampling.
+
+The standard `web_server.py` is a PyTorch/MPS demo. `web_server_fast.py` uses the cached Rust binding and therefore needs a compatible exported weight file, the matching BPE tokenizer, and Apple Metal. These scripts are experiments rather than interchangeable production servers.
 
 ## Browser demo
 
@@ -429,6 +467,18 @@ model.load_state_dict(torch.load("../best_ckpt.pt", map_location=device))
 ```
 
 Avoid MPS mapping when running outside macOS. The demo's default endpoint is intentionally bound to `127.0.0.1` only.
+
+### Cached Rust demo
+
+For incremental Rust inference, first build the Python extension from the repository root, and make sure `data/bpe.json` and `data/vexel_weights.json` match the same vocabulary and model:
+
+```bash
+python3 -m maturin develop --release
+cd python
+python3 web_server_fast.py
+```
+
+Open `http://127.0.0.1:5000`. This variant requires Apple Metal, resets the KV cache for each request, prefills the prompt token-by-token, then greedily generates up to 120 additional tokens (subject to the 256-position context limit). It is a small local demo, not a production server.
 
 ## Checkpoints and data
 
@@ -490,7 +540,8 @@ ls tests
 
 - Tensor support is limited to `[rows, cols]` and does not include arbitrary views or broadcasting in every dimension.
 - Matmul is a straightforward CPU implementation.
-- Rust forward inference has no KV cache.
+- The standard Rust full-sequence inference path has no KV cache. The separate Metal-backed `PyGptWeights` path supports incremental cached inference.
+- The cached Metal path is Apple-platform-specific, uses `f32` matrix multiplication, and has a fixed 256-position cache in the Python binding.
 - Rust inference does not implement BPE decoding or CLI generation.
 - The Rust executable in `src/main.rs` is only a placeholder.
 - Python generation does not expose arbitrary sampling parameters in every script.

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f2e9">
   <title>Vexel - From-scratch language model lab</title>
-  <meta name="description" content="Explore Vexel, a compact Rust and Python language-model learning project.">
+  <meta name="description" content="Explore Vexel's Rust tensor engine, reverse-mode autodiff, GPT training workflow, and full-sequence and cached inference paths.">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -56,7 +56,7 @@
           <a class="btn" href="https://github.com/hchunhei81-cyber/vexel" target="_blank" rel="noreferrer" data-i18n="cta-source">View source</a>
         </div>
         <div class="hero-tags">
-          <span><b>6.85M</b> <span data-i18n="metric-params">params</span></span>
+          <span><b>2</b> <span data-i18n="metric-paths">Rust inference paths</span></span>
           <span><b>2D</b> <span data-i18n="metric-tensors">tensors</span></span>
           <span><b>1</b> <span data-i18n="metric-tape">tape</span></span>
         </div>
@@ -122,28 +122,48 @@
         <div class="section-head">
           <p class="section-kicker" data-i18n="workflow-kicker">02 / workflow</p>
           <h2 data-i18n="workflow-title">From text to generated tokens</h2>
-          <p data-i18n="workflow-desc">The shortest complete path, kept visible at every stage.</p>
+          <p data-i18n="workflow-desc">Follow data preparation, tokenization, training, and export, then choose an inference path that fits your hardware.</p>
         </div>
         <div class="flow-grid">
           <article class="flow-card">
             <div class="flow-top"><span class="flow-num">01</span><span class="flow-chip" data-i18n="flow-prepare">prepare</span></div>
-            <div><h3 data-i18n="flow-corpus">Corpus</h3><p data-i18n="flow-corpus-desc">Collect character or domain-mixed training text.</p></div>
+            <div><h3 data-i18n="flow-corpus">Corpus</h3><p data-i18n="flow-corpus-desc">Select character text or prepare mixed code, story, and knowledge datasets.</p></div>
             <code class="flow-cmd">data/*.txt</code>
           </article>
           <article class="flow-card">
             <div class="flow-top"><span class="flow-num">02</span><span class="flow-chip" data-i18n="flow-encode">encode</span></div>
-            <div><h3 data-i18n="flow-tokenizer">Tokenizer</h3><p data-i18n="flow-tokenizer-desc">Character IDs or learned byte-pair merges.</p></div>
+            <div><h3 data-i18n="flow-tokenizer">Tokenizer</h3><p data-i18n="flow-tokenizer-desc">Use character IDs or train a byte-pair tokenizer that must match the model vocabulary.</p></div>
             <code class="flow-cmd">bpe.py</code>
           </article>
           <article class="flow-card is-highlighted">
             <div class="flow-top"><span class="flow-num">03</span><span class="flow-chip" data-i18n="flow-train">train</span></div>
-            <div><h3>GPT</h3><p data-i18n="flow-gpt-desc">Run attention, norms, ReLU, and backward passes.</p></div>
+            <div><h3>GPT</h3><p data-i18n="flow-gpt-desc">Train a causal Transformer with attention, normalization, a ReLU MLP, and checkpointed weights.</p></div>
             <code class="flow-cmd">train_bpe_gpt.py</code>
           </article>
           <article class="flow-card">
             <div class="flow-top"><span class="flow-num">04</span><span class="flow-chip" data-i18n="flow-export">export</span></div>
-            <div><h3 data-i18n="flow-inference">Inference</h3><p data-i18n="flow-inference-desc">Convert weights and run the Rust forward pass.</p></div>
+            <div><h3 data-i18n="flow-inference">Inference</h3><p data-i18n="flow-inference-desc">Export model tensors to JSON, then run full-sequence or cached Rust inference.</p></div>
             <code class="flow-cmd">export_to_json.py</code>
+          </article>
+        </div>
+        <div class="runtime-grid" aria-label="Inference runtime options" data-i18n-aria="runtime-options-label">
+          <article class="runtime-card">
+            <span class="runtime-label" data-i18n="runtime-cpu-tag">RUST / FULL SEQUENCE</span>
+            <h3 data-i18n="runtime-cpu-title">Start with the complete context</h3>
+            <p data-i18n="runtime-cpu-desc">GptWeights::forward accepts token IDs and returns logits for every position. It is the simpler path for inspecting a whole forward pass, without a KV cache.</p>
+            <code>src/inference.rs</code>
+          </article>
+          <article class="runtime-card is-accent">
+            <span class="runtime-label" data-i18n="runtime-metal-tag">RUST / INCREMENTAL</span>
+            <h3 data-i18n="runtime-metal-title">Reuse attention keys and values</h3>
+            <p data-i18n="runtime-metal-desc">PyGptWeights.forward(token, pos) advances one token at a time. The Python binding has a 256-position cache; this path uses Apple Metal and requires a Metal-capable device.</p>
+            <code>src/fast_inference.rs</code>
+          </article>
+          <article class="runtime-card">
+            <span class="runtime-label" data-i18n="runtime-python-tag">PYTORCH / DEMO</span>
+            <h3 data-i18n="runtime-python-title">Run the browser example</h3>
+            <p data-i18n="runtime-python-desc">web_server.py uses the PyTorch model and MPS where configured. Tokenization and text decoding remain in Python in both demos.</p>
+            <code>python/web_server.py</code>
           </article>
         </div>
       </div>
@@ -157,7 +177,7 @@
       </div>
       <div class="feature-bar">
         <input class="feature-search" id="feature-search" type="search" placeholder="Search capabilities..." aria-label="Search capabilities" data-i18n-placeholder="search-placeholder" data-i18n-aria="search-label">
-        <span class="feature-count" id="feature-count" data-count="6">6 modules</span>
+        <span class="feature-count" id="feature-count" data-count="7">7 modules</span>
       </div>
       <div class="feature-grid" id="feature-grid">
         <article class="feature-item" data-search="tensor matrix math row-major shapes broadcasting">
@@ -184,6 +204,10 @@
           <div><span class="feature-index">SYS / 06</span><h3 data-i18n="feature-export-title">Export and Chat</h3><p data-i18n="feature-export-desc">JSON weight export, Rust forward inference, and a limited Flask completion demo.</p></div>
           <span class="status-tag" data-i18n="feature-tag-demo">DEMO</span>
         </article>
+        <article class="feature-item" data-search="kv cache incremental metal fast rust inference pygptweights">
+          <div><span class="feature-index">SYS / 07</span><h3 data-i18n="feature-cache-title">Cached Rust Inference</h3><p data-i18n="feature-cache-desc">A Metal-backed incremental path reuses per-layer key/value state and returns logits for the newest token.</p></div>
+          <span class="status-tag" data-i18n="feature-tag-metal">METAL / KV CACHE</span>
+        </article>
       </div>
     </section>
 
@@ -206,7 +230,7 @@
               <div><small data-i18n="arch-python-label">03 / interface</small><strong data-i18n="arch-python-title">PyO3 + Training</strong></div><span>python/</span>
             </button>
             <button class="arch-btn" type="button" data-arch="inference">
-              <div><small data-i18n="arch-inference-label">04 / deployment</small><strong data-i18n="arch-inference-title">Export + Inference</strong></div><span>data/*.json</span>
+              <div><small data-i18n="arch-inference-label">04 / deployment</small><strong data-i18n="arch-inference-title">Export + Inference</strong></div><span>src/fast_inference.rs</span>
             </button>
           </div>
           <article class="arch-detail-card" id="arch-detail" aria-live="polite"></article>

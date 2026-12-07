@@ -664,6 +664,60 @@ pre,
   font-size: 9px;
 }
 
+.runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.runtime-card {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.runtime-card.is-accent {
+  border-color: #bf947d;
+  background: var(--surface-raised);
+}
+
+.runtime-label {
+  color: var(--olive);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.runtime-card h3 {
+  margin: 9px 0 7px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.runtime-card p {
+  min-height: 92px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.runtime-card code {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: var(--surface-deep);
+  color: var(--ink-soft);
+  font-size: 9px;
+}
+
 .feature-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1070,6 +1124,14 @@ pre,
 
   .flow-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .runtime-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .runtime-card p {
+    min-height: 0;
   }
 
   .quickstart-card {

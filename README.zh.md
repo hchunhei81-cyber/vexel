@@ -52,8 +52,10 @@ Vexel 是一个使用 Rust 和 Python 实现的轻量级、从零构建语言模
 
 - `vexel.Tensor`
 - `vexel.TensorTape`
+- `vexel.PyGptWeights`：使用导出的 JSON 权重进行增量推理
 
 Python 与 Rust之间通过嵌套列表交换二维张量。当前实现刻意不做零拷贝，以保持清晰和便于调试。
+`PyGptWeights` 是独立的推理接口，每次调用接收一个 token ID 和位置，并且需要 Apple Metal 设备。
 
 ### GPT 实现
 
@@ -65,7 +67,8 @@ Python 与 Rust之间通过嵌套列表交换二维张量。当前实现刻意�
 | `python/train_torch.py` | 易读的 PyTorch GPT 与字符级训练循环 |
 | `python/train_v2.py` | 混合领域 PyTorch 训练 |
 | `python/train_bpe_gpt.py` | BPE 模型训练与 checkpoint 保存 |
-| `src/inference.rs` | 从 JSON 权重执行 Rust GPT 前向传播 |
+| `src/inference.rs` | 从 JSON 权重执行 Rust 全序列 GPT 前向计算 |
+| `src/fast_inference.rs` | 基于逐层 KV Cache 与 Metal 矩阵乘法的增量 Rust 推理 |
 | `python/web_server.py` | Flask 代码补全演示 |
 
 各实现均使用：
@@ -87,6 +90,7 @@ src/
   tensor_tape.rs  计算节点与反向传播
   attention.rs    注意力相关工具
   inference.rs    Rust GPT 前向推理
+  fast_inference.rs Metal 增量推理与 KV Cache
   python.rs       PyO3 类和模块绑定
   main.rs         占位 Rust 可执行程序
 
@@ -100,6 +104,7 @@ python/
   train_bpe_gpt.py    BPE GPT 训练
   export_to_json.py   导出 Rust 推理所需 JSON 权重
   web_server.py       Flask 服务
+  web_server_fast.py  使用缓存 Rust 推理的 Flask 演示
   chat.html           浏览器聊天界面
 
 tests/
@@ -362,14 +367,14 @@ Rust 推理测试读取 `data/vexel_weights.json`。
 python3 export_to_json.py
 ```
 
-默认脚本会在 CPU 上读取 `../ckpt_bpe_step5000.pt`，并导出词表 4000、上下文 256、宽度 256、6 层、8 头的结构。更换模型前应核对 checkpoint 的实际配置：
+默认脚本会在 CPU 上读取 `../best_ckpt.pt`，并导出词表 4000、上下文 256、宽度 512、8 层、8 头的结构。更换模型前应核对 checkpoint 的实际配置：
 
 ```python
 cfg = {
     "vocab_size": 4000,
     "seq_len": 256,
-    "d_model": 256,
-    "n_layers": 6,
+    "d_model": 512,
+    "n_layers": 8,
     "n_heads": 8,
     "ffn_mult": 4,
     "eps": 1e-5,
@@ -392,6 +397,39 @@ cfg = {
 ```bash
 cargo test --test inference
 ```
+
+### 选择 Rust 推理路径
+
+仓库提供两种取舍不同的 Rust 前向计算接口：
+
+| 路径 | 接口 | 硬件与行为 |
+|---|---|---|
+| 全序列 | Rust `GptWeights::forward(&[token_ids])` | 为输入序列中的每个位置计算 logits；不使用 KV Cache。矩阵乘法通过 Rayon 在 CPU 上执行。 |
+| 增量式 | 由 `FastGptWeights` 实现的 Python `vexel.PyGptWeights` | 每次只计算一个 token 的 logits，并在调用间保留 key/value。矩阵乘法使用 Apple Metal，并将操作数转换为 `f32`；需要可用的 Metal 设备。 |
+
+两种路径都接收 token ID 和导出的 JSON 权重；都不负责 BPE 分词或文本解码。请确保分词器与 checkpoint 使用相同词表。增量接口开始新提示前应调用 `reset_cache()`。依序传入提示 token，位置从 0 开始；之后在下一个位置传入每个新生成的 token：
+
+```python
+import vexel
+
+model = vexel.PyGptWeights("data/vexel_weights.json")
+model.reset_cache()
+
+prompt_token_ids = [0, 1, 2]  # 请替换为匹配分词器编码得到的 ID。
+logits = []
+for position, token_id in enumerate(prompt_token_ids):
+    logits = model.forward(token_id, position)
+
+generated = []
+for position in range(len(prompt_token_ids), min(len(prompt_token_ids) + 20, 256)):
+    next_token_id = max(range(len(logits)), key=logits.__getitem__)
+    generated.append(next_token_id)
+    logits = model.forward(next_token_id, position)
+```
+
+当前 Python 绑定分配了长度为 256 的 KV Cache。提示和生成内容总长度必须保持在该范围内。`forward()` 返回长度为词表大小的 logits 向量；示例仅展示贪心选择，不包含 temperature、top-k 或 top-p 采样。
+
+标准 `web_server.py` 是 PyTorch/MPS 演示；`web_server_fast.py` 使用带缓存的 Rust 绑定，因此需要兼容的导出权重、匹配的 BPE 分词器及 Apple Metal。这些脚本是实验用途，并非可互换的生产服务器。
 
 ## 浏览器演示
 
@@ -431,6 +469,18 @@ model.load_state_dict(torch.load("../best_ckpt.pt", map_location=device))
 ```
 
 非 macOS 环境不要使用 MPS 映射。演示服务只绑定到 `127.0.0.1`。
+
+### 带缓存的 Rust 演示
+
+若要使用增量 Rust 推理，先在仓库根目录构建 Python 扩展，并确认 `data/bpe.json` 与 `data/vexel_weights.json` 使用相同词表和模型配置：
+
+```bash
+python3 -m maturin develop --release
+cd python
+python3 web_server_fast.py
+```
+
+浏览器打开 `http://127.0.0.1:5000`。此版本需要 Apple Metal；每次请求都会重置 KV Cache，逐 token 处理提示，然后使用贪心策略最多生成 120 个 token（仍受 256 位置上下文限制）。这是本地小型演示，并非生产服务器。
 
 ## Checkpoint 与数据
 
@@ -491,8 +541,9 @@ ls tests
 ## 已知限制
 
 - 张量只支持 `[rows, cols]`，不支持任意维度 view 和全面广播。
-- matmul 是朴素 CPU 实现。
-- Rust 推理没有 KV cache。
+- 常规 Rust 张量 matmul 是朴素 CPU 实现。
+- 标准 Rust 全序列推理路径没有 KV Cache；另有基于 Metal 的 `PyGptWeights` 路径支持增量缓存推理。
+- 带缓存的 Metal 路径仅适用于 Apple 平台，矩阵乘法使用 `f32`，Python 绑定中的缓存长度固定为 256。
 - Rust 推理尚未实现 BPE 解码和命令行生成。
 - `src/main.rs` 中的可执行入口只是占位程序。
 - 多个 Python 生成脚本没有统一暴露采样参数。
