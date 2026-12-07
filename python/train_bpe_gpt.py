@@ -45,12 +45,9 @@ class BpeDataset:
 
 def main():
     ds = BpeDataset([
-        ('../data/python_extra_bpe.txt', 0.5),
+        ('../data/code_instruction_sft_bpe.txt', 0.6),
+        ('../data/python_extra_bpe.txt', 0.2),
         ('../data/code_github_bpe.txt', 0.2),
-        ('../data/code_all_bpe.txt', 0.2),
-        ('../data/distill_bpe.txt', 0.2),
-        ('../data/knowledge_bpe.txt', 0.1),
-        ('../data/tinystories_bpe.txt', 0.3),
     ])
 
     vocab_size = 4000
@@ -68,7 +65,7 @@ def main():
 
     batch_size = 8
     accum_steps = 4   # Equivalent to batch size 16 with one-quarter of the memory use.
-    max_steps = 4000
+    max_steps = 500
     warmup = 300
     max_lr = 2e-4
     min_lr = 1e-4
