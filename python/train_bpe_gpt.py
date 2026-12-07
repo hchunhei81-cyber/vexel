@@ -65,7 +65,7 @@ def main():
 
     batch_size = 8
     accum_steps = 4   # Equivalent to batch size 16 with one-quarter of the memory use.
-    max_steps = 500
+    max_steps = 800
     warmup = 300
     max_lr = 2e-4
     min_lr = 1e-4

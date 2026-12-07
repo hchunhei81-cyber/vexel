@@ -6,6 +6,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::tensor::Tensor as RustTensor;
+use crate::fast_inference::{FastGptWeights, KVCache};
 use crate::tensor_tape::{TensorOp, TensorTape as RustTape};
 
 #[pyclass]
@@ -167,9 +168,48 @@ impl TensorTape {
     }
 }
 
+
+
+
+
+
+#[pyclass]
+pub struct PyGptWeights {
+    inner: FastGptWeights,
+    cache: std::sync::Mutex<KVCache>, // 加锁，保证线程安全
+}
+
+#[pymethods]
+impl PyGptWeights {
+    #[new]
+    fn new(path: &str) -> Self {
+        let inner = FastGptWeights::load(path);
+        let cfg = &inner.config;
+        let seq_len = 256; // 最大上下文
+        let cache = KVCache::new(cfg.n_layers, seq_len, cfg.d_model);
+        Self { inner, cache: std::sync::Mutex::new(cache) }
+    }
+
+    fn reset_cache(&self) {
+        let mut c = self.cache.lock().unwrap();
+        for l in 0..self.inner.config.n_layers {
+            c.k[l].data.fill(0.0);
+            c.v[l].data.fill(0.0);
+        }
+    }
+
+    /// 输入单个 token 和位置，返回当前 token 的 logits
+    fn forward(&self, token: usize, pos: usize) -> PyResult<Vec<f64>> {
+        let mut c = self.cache.lock().unwrap();
+        let logits = self.inner.forward_next(token, pos, &mut c);
+        Ok(logits.data.clone())
+    }
+}
+
 #[pymodule]
 fn vexel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Tensor>()?;
     m.add_class::<TensorTape>()?;
+    m.add_class::<PyGptWeights>()?;
     Ok(())
 }

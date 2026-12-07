@@ -1,7 +1,8 @@
 //! GPT inference in Rust. Loads JSON weights exported from PyTorch and runs the forward pass.
 //! Simplifications: no BPE (inputs are token IDs) and no KV cache.
 
-use crate::tensor::{matmul, Tensor};
+use rayon::prelude::*;
+use crate::tensor::Tensor;
 use serde::Deserialize;
 use std::fs;
 
@@ -52,6 +53,24 @@ fn to_row(v: &Vec<Vec<f64>>) -> Tensor {
     let d = v.len();
     let flat: Vec<f64> = v.iter().map(|r| r[0]).collect();
     Tensor::from_vec(1, d, flat)
+}
+
+
+fn matmul_fast(a: &Tensor, b: &Tensor) -> Tensor {
+    assert_eq!(a.cols(), b.rows(), "matmul shape mismatch");
+    let (m, n, p) = (a.rows(), a.cols(), b.cols());
+    let b_t = b.transpose();
+    let mut out_data = vec![0.0; m * p];
+    out_data.par_chunks_mut(p).enumerate().for_each(|(i, out_row)| {
+        for j in 0..p {
+            let mut sum = 0.0;
+            for k in 0..n {
+                sum += a.at(i, k) * b_t.at(j, k);
+            }
+            out_row[j] = sum;
+        }
+    });
+    Tensor::from_vec(m, p, out_data)
 }
 
 impl GptWeights {
@@ -116,9 +135,9 @@ impl GptWeights {
         for blk in &self.blocks {
             // attention
             let x_norm = layernorm_forward_plain(&x, &blk.ln1_gamma, &blk.ln1_beta, eps);
-            let q = matmul(&x_norm, &blk.wq);
-            let k = matmul(&x_norm, &blk.wk);
-            let v = matmul(&x_norm, &blk.wv);
+            let q = matmul_fast(&x_norm, &blk.wq);
+            let k = matmul_fast(&x_norm, &blk.wk);
+            let v = matmul_fast(&x_norm, &blk.wv);
 
             // Split columns manually to form the attention heads.
             let q_parts = q.split_cols(h);
@@ -127,7 +146,7 @@ impl GptWeights {
             let mut heads = Vec::new();
             for hh in 0..h {
                 let kt = k_parts[hh].transpose();
-                let qkt = matmul(&q_parts[hh], &kt);
+                let qkt = matmul_fast(&q_parts[hh], &kt);
                 let scale = 1.0 / ((d / h) as f64).sqrt();
                 let mut scaled = qkt.clone();
                 scaled.scale_inplace(scale);
@@ -139,15 +158,15 @@ impl GptWeights {
                     }
                 }
                 let attn = softmax_forward(&masked);
-                heads.push(matmul(&attn, &v_parts[hh]));
+                heads.push(matmul_fast(&attn, &v_parts[hh]));
             }
             let concat = Tensor::concat_cols(&heads);
-            let attn_out = matmul(&concat, &blk.wo);
+            let attn_out = matmul_fast(&concat, &blk.wo);
             x.add_assign(&attn_out);
 
             // FFN
             let x_norm2 = layernorm_forward_plain(&x, &blk.ln2_gamma, &blk.ln2_beta, eps);
-            let h_pre = matmul(&x_norm2, &blk.w1);
+            let h_pre = matmul_fast(&x_norm2, &blk.w1);
             let h_bias = {
                 let b1_bc = blk.b1.broadcast_to(h_pre.rows(), h_pre.cols());
                 let mut r = h_pre.clone();
@@ -155,7 +174,7 @@ impl GptWeights {
                 r
             };
             let h_act = relu_forward(&h_bias);
-            let f_pre = matmul(&h_act, &blk.w2);
+            let f_pre = matmul_fast(&h_act, &blk.w2);
             let f_out = {
                 let b2_bc = blk.b2.broadcast_to(f_pre.rows(), f_pre.cols());
                 let mut r = f_pre.clone();
@@ -167,6 +186,6 @@ impl GptWeights {
 
         // final LN + lm head
         let x_final = layernorm_forward_plain(&x, &self.ln_f_gamma, &self.ln_f_beta, eps);
-        matmul(&x_final, &self.lm_head)
+        matmul_fast(&x_final, &self.lm_head)
     }
 }

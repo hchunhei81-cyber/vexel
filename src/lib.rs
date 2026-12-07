@@ -113,3 +113,4 @@ impl Tape {
     }
 }
 pub mod inference;
+pub mod fast_inference;

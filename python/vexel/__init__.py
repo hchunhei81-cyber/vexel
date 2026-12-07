@@ -1,3 +1,3 @@
-from .vexel import Tensor, TensorTape
+from .vexel import Tensor, TensorTape, PyGptWeights
 
-__all__ = ["Tensor", "TensorTape"]
+__all__ = ["Tensor", "TensorTape", "PyGptWeights"]
