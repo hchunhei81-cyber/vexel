@@ -21,7 +21,7 @@ async function send(){
   try{
     const res=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})});
     const d=await res.json();
-    r.textContent=d.response||'(空)';
+    r.textContent=`[🤖 ${d.source} 生成]\n\n${d.response||'(空)'}`;
   }catch(e){r.textContent='失败: '+e}
 }
 document.getElementById('prompt').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter')send()});
