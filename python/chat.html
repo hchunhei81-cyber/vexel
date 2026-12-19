@@ -1,30 +1,192 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head><meta charset="UTF-8"><title>Vexel</title>
-<style>
-body{font-family:monospace;max-width:800px;margin:40px auto;padding:20px}
-textarea{width:100%;height:120px;font-family:monospace;font-size:14px}
-button{margin-top:10px;padding:10px 30px;font-size:16px;cursor:pointer}
-#response{margin-top:20px;padding:15px;background:#f4f4f4;border-radius:6px;white-space:pre-wrap;min-height:80px}
-</style></head>
-<body>
-<h2>Vexel 代码补全</h2>
-<p style="color:#666;font-size:13px">输入代码前缀，模型续写（29M 参数，效果有限）</p>
-<textarea id="prompt" placeholder="def is_prime(n):"></textarea>
-<button onclick="send()">生成</button>
-<div id="response">等待输入...</div>
-<script>
-async function send(){
-  const p=document.getElementById('prompt').value;
-  const r=document.getElementById('response');
-  r.textContent='生成中...';
-  try{
-    const res=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})});
-    const d=await res.json();
-    r.textContent=`[🤖 ${d.source} 生成]\n\n${d.response||'(空)'}`;
-  }catch(e){r.textContent='失败: '+e}
-}
-document.getElementById('prompt').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='Enter')send()});
-</script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Vexel AI 多模态工作站</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #1e293b;
+        --text: #e2e8f0;
+        --accent: #3b82f6;
+      }
+      body {
+        font-family: -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        max-width: 900px;
+        margin: 40px auto;
+        padding: 20px;
+      }
+      .container {
+        background: var(--panel);
+        border-radius: 16px;
+        padding: 30px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+      h2 {
+        margin-top: 0;
+        background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+        -webkit-background-clip: text;
+        color: transparent;
+        font-size: 28px;
+      }
+      textarea {
+        width: 100%;
+        height: 100px;
+        background: #0f172a;
+        color: #fff;
+        border: 1px solid #334155;
+        padding: 12px;
+        border-radius: 8px;
+        font-family: monospace;
+        box-sizing: border-box;
+      }
+      button {
+        padding: 12px 28px;
+        font-size: 16px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        background: var(--accent);
+        color: #fff;
+        transition: 0.2s;
+      }
+      button:hover {
+        background: #2563eb;
+        transform: translateY(-1px);
+      }
+      .controls {
+        margin-top: 16px;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      input[type="file"] {
+        color: #94a3b8;
+      }
+      #response-box {
+        margin-top: 24px;
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 20px;
+        min-height: 120px;
+        font-size: 15px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        display: none;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: bold;
+        margin-bottom: 12px;
+      }
+      .badge-29m {
+        background: #e83e8c;
+        color: #fff;
+      }
+      .badge-3b {
+        background: #06b6d4;
+        color: #fff;
+      }
+      .badge-2b {
+        background: #8b5cf6;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>Vexel AI 全模态工作站</h2>
+      <textarea
+        id="prompt"
+        placeholder="输入指令，或上传图片提问..."
+      ></textarea>
+      <div class="controls">
+        <input type="file" id="imageInput" accept="image/*" />
+        <button onclick="send()">🚀 发送</button>
+      </div>
+      <div id="response-box">
+        <span id="badge" class="badge"></span>
+        <div id="output-text"></div>
+        <button onclick="draw()" style="background: #ec4899">🎨 画图</button>
+      </div>
+    </div>
+    <script>
+      async function send() {
+        const prompt = document.getElementById("prompt").value.trim();
+        const file = document.getElementById("imageInput").files[0];
+        const box = document.getElementById("response-box");
+        const out = document.getElementById("output-text");
+        const badge = document.getElementById("badge");
+
+        box.style.display = "block";
+        out.textContent = "";
+        badge.className = "badge";
+        badge.textContent = "";
+
+        if (file) {
+          // 图像识别分支
+          const form = new FormData();
+          form.append("image", file);
+          form.append("prompt", prompt || "描述这张图片。");
+          const res = await fetch("/chat_image", {
+            method: "POST",
+            body: form,
+          });
+          const data = await res.json();
+          badge.className = "badge badge-2b";
+          badge.textContent = data.source;
+          out.textContent = data.text;
+        } else {
+          // 文本对话流式分支
+          const res = await fetch("/chat_stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt }),
+          });
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const lines = decoder.decode(value).trim().split("\n");
+            for (let line of lines) {
+              if (!line) continue;
+              const data = JSON.parse(line);
+              if (data.source) {
+                badge.className = data.source.includes("29M")
+                  ? "badge badge-29m"
+                  : "badge badge-3b";
+                badge.textContent = data.source;
+              }
+              if (data.text) {
+                out.textContent += data.text;
+              }
+            }
+          }
+        }
+        // ... 之前的 fetch 逻辑 ...
+        const data = await res.json();
+
+        if (data.image_url) {
+          // 如果返回了图片
+          badge.className = "badge badge-3b";
+          badge.textContent = data.source;
+          out.innerHTML = `${data.text}<br><br><img src="${data.image_url}" style="max-width: 100%; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);">`;
+        } else if (data.error) {
+          out.textContent = "❌ " + data.error;
+        } else {
+          badge.className = "badge badge-2b";
+          badge.textContent = data.source;
+          out.textContent = data.text;
+        }
+      }
+    </script>
+  </body>
 </html>

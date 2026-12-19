@@ -201,8 +201,8 @@ impl PyGptWeights {
     /// 输入单个 token 和位置，返回当前 token 的 logits
     fn forward(&self, token: usize, pos: usize) -> PyResult<Vec<f64>> {
         let mut c = self.cache.lock().unwrap();
-        let logits = self.inner.forward_next(token, pos, &mut c);
-        Ok(logits.data.clone())
+        let logits_f32 = self.inner.forward_next(token, pos, &mut c);
+        Ok(logits_f32.iter().map(|&x| x as f64).collect())
     }
 }
 

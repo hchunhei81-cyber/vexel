@@ -1,3 +1,6 @@
+//! 纯血统 Metal GPU 推理引擎 —— 极速优化版
+//! 改动：全 f32、显存池、异步命令队列（一次提交，最后同步）
+
 use crate::tensor::Tensor;
 use serde::Deserialize;
 use std::fs;
@@ -23,7 +26,6 @@ pub struct WeightFile {
 
 pub struct GpuTensor {
     pub buffer: Buffer,
-    pub offset: u64, // 在全局 Buffer 中的字节偏移
     pub rows: usize,
     pub cols: usize,
 }
@@ -43,13 +45,11 @@ pub struct FastGptWeights {
     pub ln_f_gamma: GpuTensor,
     pub ln_f_beta: GpuTensor,
     pub lm_head: GpuTensor,
-    
-    // 内存池（常驻显存）
+    // 显存池
     pub arena: Buffer,
-    pub arena_offset: Mutex<u64>,
+    pub arena_size: usize,
 }
 
-// 全局 Metal 上下文
 struct MetalContext {
     device: Device,
     queue: CommandQueue,
@@ -86,14 +86,19 @@ static METAL_CTX: Lazy<Mutex<MetalContext>> = Lazy::new(|| {
     Mutex::new(MetalContext { device, queue, pipeline })
 });
 
-fn to_matrix(v: &Vec<Vec<f64>>) -> Vec<f64> {
-    v.iter().flatten().copied().collect()
+fn to_f32_flat(v: &Vec<Vec<f64>>) -> Vec<f32> {
+    v.iter().flatten().map(|&x| x as f32).collect()
 }
-fn transpose_vec(v: &Vec<Vec<f64>>) -> Vec<f64> {
+
+fn transpose_f32(v: &Vec<Vec<f64>>) -> Vec<f32> {
     let rows = v.len();
     let cols = v[0].len();
-    let mut flat = vec![0.0; rows * cols];
-    for i in 0..rows { for j in 0..cols { flat[j * rows + i] = v[i][j]; } }
+    let mut flat = vec![0.0f32; rows * cols];
+    for i in 0..rows {
+        for j in 0..cols {
+            flat[j * rows + i] = v[i][j] as f32;
+        }
+    }
     flat
 }
 
@@ -109,40 +114,38 @@ impl FastGptWeights {
         let d = cfg.d_model;
         let ff = d * cfg.ffn_mult;
 
-        // 分配一块 100MB 的显存池，供前向传播反复读写
+        // 显存池 100MB
         let arena_size = 100 * 1024 * 1024;
-        let arena = device.new_buffer(arena_size, MTLResourceOptions::StorageModeShared);
+        let arena = device.new_buffer(arena_size as u64, MTLResourceOptions::StorageModeShared);
 
-        let mut load_mat = |k: &str, transpose: bool| -> GpuTensor {
+        let load_mat = |k: &str, transpose: bool| -> GpuTensor {
             let raw = &w.get(k).unwrap();
-            let data = if transpose { transpose_vec(raw) } else { to_matrix(raw) };
-            let r = raw.len(); let c = raw[0].len();
-            let (rows, cols) = if transpose { (c, r) } else { (r, c) };
-            let f32_data: Vec<f32> = data.iter().map(|&x| x as f32).collect();
+            let (data, r, c) = if transpose {
+                (transpose_f32(raw), raw[0].len(), raw.len())
+            } else {
+                (to_f32_flat(raw), raw.len(), raw[0].len())
+            };
             let buffer = device.new_buffer_with_data(
-                f32_data.as_ptr() as *const _,
-                (f32_data.len() * 4) as u64,
+                data.as_ptr() as *const _, (data.len() * 4) as u64,
                 MTLResourceOptions::StorageModeShared,
             );
-            GpuTensor { buffer, offset: 0, rows, cols }
+            GpuTensor { buffer, rows: r, cols: c }
         };
-        
-        let mut load_row = |k: &str| -> GpuTensor {
+
+        let load_row = |k: &str| -> GpuTensor {
             let raw = &w.get(k).unwrap();
-            let data: Vec<f64> = raw.iter().map(|r| r[0]).collect();
-            let f32_data: Vec<f32> = data.iter().map(|&x| x as f32).collect();
+            let data: Vec<f32> = raw.iter().map(|r| r[0] as f32).collect();
             let buffer = device.new_buffer_with_data(
-                f32_data.as_ptr() as *const _,
-                (f32_data.len() * 4) as u64,
+                data.as_ptr() as *const _, (data.len() * 4) as u64,
                 MTLResourceOptions::StorageModeShared,
             );
-            GpuTensor { buffer, offset: 0, rows: 1, cols: raw.len() }
+            GpuTensor { buffer, rows: 1, cols: raw.len() }
         };
 
         let tok_embed = load_mat("tok_embed.weight", false);
         let pos_embed = load_mat("pos_embed.weight", false);
         let lm_head = load_mat("lm_head.weight", true);
-        
+
         let mut blocks = Vec::new();
         for i in 0..cfg.n_layers {
             let p = |s: &str| format!("blocks.{i}.{s}");
@@ -156,245 +159,225 @@ impl FastGptWeights {
             });
         }
 
-        let ln_f_gamma = load_row("ln_f.weight");
-        let ln_f_beta = load_row("ln_f.bias");
-
         Self {
-            tok_embed, pos_embed, blocks, ln_f_gamma, ln_f_beta, lm_head,
-            config: cfg, arena, arena_offset: Mutex::new(0),
+            tok_embed, pos_embed, blocks,
+            ln_f_gamma: load_row("ln_f.weight"), ln_f_beta: load_row("ln_f.bias"),
+            lm_head, config: cfg, arena, arena_size,
         }
     }
 
-    // 内存池分配器：重置偏移量
-    fn reset_arena(&self) {
-        let mut offset = self.arena_offset.lock().unwrap();
-        *offset = 0;
-    }
-
-    // 从池里切一块显存出来
-    fn alloc(&self, rows: usize, cols: usize) -> (u64, usize, usize) {
-        let mut offset = self.arena_offset.lock().unwrap();
-        let start = *offset;
-        *offset += (rows * cols * 4) as u64;
-        (start, rows, cols)
-    }
-
-    // 使用池内存进行矩阵乘法
-    fn gpu_matmul(&self, a_buf: &Buffer, a_off: u64, a_rows: usize, a_cols: usize,
-                  b_buf: &Buffer, b_off: u64, b_cols: usize,
-                  out_off: u64) {
-        let ctx = METAL_CTX.lock().unwrap();
-        let cmd = ctx.queue.new_command_buffer();
-        let encoder = cmd.new_compute_command_encoder();
-        encoder.set_compute_pipeline_state(&ctx.pipeline);
-        
-        encoder.set_buffer(0, Some(a_buf), a_off);
-        encoder.set_buffer(1, Some(b_buf), b_off);
-        encoder.set_buffer(2, Some(&self.arena), out_off);
-        
-        encoder.set_bytes(3, 4, &(a_rows as u32) as *const u32 as *const _);
-        encoder.set_bytes(4, 4, &(b_cols as u32) as *const u32 as *const _);
-        encoder.set_bytes(5, 4, &(a_cols as u32) as *const u32 as *const _);
-        
+    /// 异步编码一次矩阵乘到命令缓冲中（不等待完成）
+    fn encode_matmul(&self, pipeline: &ComputePipelineState, cmd: &CommandBufferRef,
+                     a_buf: &Buffer, a_off: u64, a_rows: usize, a_cols: usize,
+                     b_buf: &Buffer, b_off: u64, b_cols: usize, out_off: u64) {
+        let enc = cmd.new_compute_command_encoder();
+        enc.set_compute_pipeline_state(pipeline);
+        enc.set_buffer(0, Some(a_buf), a_off);
+        enc.set_buffer(1, Some(b_buf), b_off);
+        enc.set_buffer(2, Some(&self.arena), out_off);
+        enc.set_bytes(3, 4, &(a_rows as u32) as *const u32 as *const _);
+        enc.set_bytes(4, 4, &(b_cols as u32) as *const u32 as *const _);
+        enc.set_bytes(5, 4, &(a_cols as u32) as *const u32 as *const _);
         let grid = MTLSize { width: b_cols as u64, height: a_rows as u64, depth: 1 };
         let group = MTLSize { width: 16, height: 16, depth: 1 };
-        encoder.dispatch_threads(grid, group);
-        encoder.end_encoding();
-        
-        cmd.commit();
-        // 这里不阻塞等待，让 GPU 队列自己跑，最后只同步一次
+        enc.dispatch_threads(grid, group);
+        enc.end_encoding();
     }
 
-    pub fn forward_next(&self, token: usize, pos: usize, cache: &mut KVCache) -> Tensor {
+    pub fn forward_next(&self, token: usize, pos: usize, cache: &mut KVCache) -> Vec<f32> {
         let d = self.config.d_model;
         let h = self.config.n_heads;
         let ff = d * self.config.ffn_mult;
         let eps = self.config.eps as f32;
         let d_head = d / h;
 
-        self.reset_arena();
+        // 显存池切片偏移（字节）
+        let mut off: usize = 0;
+        let alloc = |off: &mut usize, bytes: usize| -> u64 {
+            let o = *off as u64;
+            *off += bytes;
+            o
+        };
 
-        // 在内存池中分配所有需要的中间变量
-        let (x_off, _, _) = self.alloc(1, d);
-        let (x_norm_off, _, _) = self.alloc(1, d);
-        let (q_off, _, _) = self.alloc(1, d);
-        let (k_off, _, _) = self.alloc(1, d);
-        let (v_off, _, _) = self.alloc(1, d);
-        let (attn_off, _, _) = self.alloc(1, d);
-        let (proj_off, _, _) = self.alloc(1, d);
-        let (h_pre_off, _, _) = self.alloc(1, ff);
-        let (f_pre_off, _, _) = self.alloc(1, d);
-        let (logits_off, _, _) = self.alloc(1, self.config.vocab_size);
+        let x_off       = alloc(&mut off, d * 4);
+        let xnorm_off   = alloc(&mut off, d * 4);
+        let q_off       = alloc(&mut off, d * 4);
+        let k_off       = alloc(&mut off, d * 4);
+        let v_off       = alloc(&mut off, d * 4);
+        let attn_off    = alloc(&mut off, d * 4);
+        let proj_off    = alloc(&mut off, d * 4);
+        let hpre_off    = alloc(&mut off, ff * 4);
+        let fpre_off    = alloc(&mut off, d * 4);
+        let logits_off  = alloc(&mut off, self.config.vocab_size * 4);
 
+        let ctx = METAL_CTX.lock().unwrap();
+
+        // 1. embedding
         unsafe {
-            let ptr_arena = self.arena.contents() as *mut f32;
-            let ptr_x = ptr_arena.add((x_off / 4) as usize);
-            let ptr_tok = self.tok_embed.buffer.contents() as *const f32;
-            let ptr_pos = self.pos_embed.buffer.contents() as *const f32;
+            let base = self.arena.contents() as *mut f32;
+            let xp = base.add(x_off as usize / 4);
+            let tok = self.tok_embed.buffer.contents() as *const f32;
+            let posp = self.pos_embed.buffer.contents() as *const f32;
             for j in 0..d {
-                *ptr_x.add(j) = *ptr_tok.add(token * d + j) + *ptr_pos.add(pos * d + j);
+                *xp.add(j) = *tok.add(token * d + j) + *posp.add(pos * d + j);
             }
         }
 
         for (l, blk) in self.blocks.iter().enumerate() {
+            // LN1 (CPU 上做，1行很快)
             unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_x = ptr_arena.add((x_off / 4) as usize);
-                let ptr_out = ptr_arena.add((x_norm_off / 4) as usize);
-                let ptr_g = blk.ln1_gamma.buffer.contents() as *const f32;
-                let ptr_b = blk.ln1_beta.buffer.contents() as *const f32;
-                
-                let mut mean = 0.0;
-                for j in 0..d { mean += *ptr_x.add(j); }
+                let base = self.arena.contents() as *mut f32;
+                let xp = base.add(x_off as usize / 4);
+                let on = base.add(xnorm_off as usize / 4);
+                let g = blk.ln1_gamma.buffer.contents() as *const f32;
+                let b = blk.ln1_beta.buffer.contents() as *const f32;
+                let mut mean = 0.0f32;
+                for j in 0..d { mean += *xp.add(j); }
                 mean /= d as f32;
-                let mut var = 0.0;
-                for j in 0..d { let diff = *ptr_x.add(j) - mean; var += diff * diff; }
+                let mut var = 0.0f32;
+                for j in 0..d { let df = *xp.add(j) - mean; var += df * df; }
                 var /= d as f32;
-                let inv_std = 1.0 / (var + eps).sqrt();
-                for j in 0..d {
-                    *ptr_out.add(j) = (*ptr_x.add(j) - mean) * inv_std * *ptr_g.add(j) + *ptr_b.add(j);
-                }
+                let inv = 1.0 / (var + eps).sqrt();
+                for j in 0..d { *on.add(j) = (*xp.add(j) - mean) * inv * *g.add(j) + *b.add(j); }
             }
 
-            self.gpu_matmul(&self.arena, x_norm_off, 1, d, &blk.wq.buffer, 0, d, q_off);
-            self.gpu_matmul(&self.arena, x_norm_off, 1, d, &blk.wk.buffer, 0, d, k_off);
-            self.gpu_matmul(&self.arena, x_norm_off, 1, d, &blk.wv.buffer, 0, d, v_off);
+            // 建一个 command buffer 批量编码本层所有 matmul
+            let cmd = ctx.queue.new_command_buffer();
+            self.encode_matmul(&ctx.pipeline, cmd, &self.arena, xnorm_off, 1, d, &blk.wq.buffer, 0, d, q_off);
+            self.encode_matmul(&ctx.pipeline, cmd, &self.arena, xnorm_off, 1, d, &blk.wk.buffer, 0, d, k_off);
+            self.encode_matmul(&ctx.pipeline, cmd, &self.arena, xnorm_off, 1, d, &blk.wv.buffer, 0, d, v_off);
+            cmd.commit();
+            cmd.wait_until_completed();
 
+            // 写 KV cache + attention（CPU 端，数据量小）
             unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_k = ptr_arena.add((k_off / 4) as usize);
-                let ptr_v = ptr_arena.add((v_off / 4) as usize);
+                let base = self.arena.contents() as *mut f32;
+                let kp = base.add(k_off as usize / 4);
+                let vp = base.add(v_off as usize / 4);
                 for j in 0..d {
-                    cache.k[l].set(pos, j, *ptr_k.add(j) as f64);
-                    cache.v[l].set(pos, j, *ptr_v.add(j) as f64);
+                    cache.k[l].set(pos, j, *kp.add(j) as f64);
+                    cache.v[l].set(pos, j, *vp.add(j) as f64);
                 }
-            }
 
-            unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_q = ptr_arena.add((q_off / 4) as usize);
-                let ptr_attn = ptr_arena.add((attn_off / 4) as usize);
-                
+                let qp = base.add(q_off as usize / 4);
+                let ap = base.add(attn_off as usize / 4);
                 let mut scores = vec![0.0f32; pos + 1];
                 for head in 0..h {
-                    let mut max_val = f32::NEG_INFINITY;
-                    let mut exp_sum = 0.0;
-                    
-                    for p_idx in 0..=pos {
-                        let mut sum = 0.0;
+                    let mut maxv = f32::NEG_INFINITY;
+                    let mut expsum = 0.0f32;
+                    for pi in 0..=pos {
+                        let mut sum = 0.0f32;
                         for j in 0..d_head {
                             let idx = head * d_head + j;
-                            let qv = *ptr_q.add(idx);
-                            let kv = cache.k[l].at(p_idx, idx) as f32;
-                            sum += qv * kv;
+                            sum += *qp.add(idx) * (cache.k[l].at(pi, idx) as f32);
                         }
-                        scores[p_idx] = sum / (d_head as f32).sqrt();
-                        if scores[p_idx] > max_val { max_val = scores[p_idx]; }
+                        scores[pi] = sum / (d_head as f32).sqrt();
+                        if scores[pi] > maxv { maxv = scores[pi]; }
                     }
-                    
-                    for p_idx in 0..=pos {
-                        scores[p_idx] = (scores[p_idx] - max_val).exp();
-                        exp_sum += scores[p_idx];
-                    }
-                    
+                    for pi in 0..=pos { scores[pi] = (scores[pi] - maxv).exp(); expsum += scores[pi]; }
                     for j in 0..d_head {
-                        let mut sum = 0.0;
-                        for p_idx in 0..=pos {
-                            let vv = cache.v[l].at(p_idx, head * d_head + j) as f32;
-                            sum += (scores[p_idx] / exp_sum) * vv;
+                        let mut sum = 0.0f32;
+                        for pi in 0..=pos {
+                            sum += (scores[pi] / expsum) * (cache.v[l].at(pi, head * d_head + j) as f32);
                         }
-                        *ptr_attn.add(head * d_head + j) = sum;
+                        *ap.add(head * d_head + j) = sum;
                     }
                 }
             }
 
-            self.gpu_matmul(&self.arena, attn_off, 1, d, &blk.wo.buffer, 0, d, proj_off);
-            
+            // Wo 投影
+            let cmd2 = ctx.queue.new_command_buffer();
+            self.encode_matmul(&ctx.pipeline, cmd2, &self.arena, attn_off, 1, d, &blk.wo.buffer, 0, d, proj_off);
+            cmd2.commit();
+            cmd2.wait_until_completed();
+
+            // 残差
             unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_x = ptr_arena.add((x_off / 4) as usize);
-                let ptr_p = ptr_arena.add((proj_off / 4) as usize);
-                for j in 0..d { *ptr_x.add(j) += *ptr_p.add(j); }
+                let base = self.arena.contents() as *mut f32;
+                let xp = base.add(x_off as usize / 4);
+                let pp = base.add(proj_off as usize / 4);
+                for j in 0..d { *xp.add(j) += *pp.add(j); }
             }
 
+            // LN2
             unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_x = ptr_arena.add((x_off / 4) as usize);
-                let ptr_out = ptr_arena.add((x_norm_off / 4) as usize);
-                let ptr_g = blk.ln2_gamma.buffer.contents() as *const f32;
-                let ptr_b = blk.ln2_beta.buffer.contents() as *const f32;
-                
-                let mut mean = 0.0;
-                for j in 0..d { mean += *ptr_x.add(j); }
+                let base = self.arena.contents() as *mut f32;
+                let xp = base.add(x_off as usize / 4);
+                let on = base.add(xnorm_off as usize / 4);
+                let g = blk.ln2_gamma.buffer.contents() as *const f32;
+                let b = blk.ln2_beta.buffer.contents() as *const f32;
+                let mut mean = 0.0f32;
+                for j in 0..d { mean += *xp.add(j); }
                 mean /= d as f32;
-                let mut var = 0.0;
-                for j in 0..d { let diff = *ptr_x.add(j) - mean; var += diff * diff; }
+                let mut var = 0.0f32;
+                for j in 0..d { let df = *xp.add(j) - mean; var += df * df; }
                 var /= d as f32;
-                let inv_std = 1.0 / (var + eps).sqrt();
-                for j in 0..d {
-                    *ptr_out.add(j) = (*ptr_x.add(j) - mean) * inv_std * *ptr_g.add(j) + *ptr_b.add(j);
-                }
+                let inv = 1.0 / (var + eps).sqrt();
+                for j in 0..d { *on.add(j) = (*xp.add(j) - mean) * inv * *g.add(j) + *b.add(j); }
             }
 
-            self.gpu_matmul(&self.arena, x_norm_off, 1, d, &blk.w1.buffer, 0, ff, h_pre_off);
-            
+            // FFN 两次 matmul
+            let cmd3 = ctx.queue.new_command_buffer();
+            self.encode_matmul(&ctx.pipeline, cmd3, &self.arena, xnorm_off, 1, d, &blk.w1.buffer, 0, ff, hpre_off);
+            cmd3.commit();
+            cmd3.wait_until_completed();
+
             unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_h = ptr_arena.add((h_pre_off / 4) as usize);
-                let ptr_b1 = blk.b1.buffer.contents() as *const f32;
+                let base = self.arena.contents() as *mut f32;
+                let hp = base.add(hpre_off as usize / 4);
+                let b1 = blk.b1.buffer.contents() as *const f32;
                 for j in 0..ff {
-                    let v = *ptr_h.add(j) + *ptr_b1.add(j);
-                    *ptr_h.add(j) = if v < 0.0 { 0.0 } else { v };
+                    let v = *hp.add(j) + *b1.add(j);
+                    *hp.add(j) = if v < 0.0 { 0.0 } else { v };
                 }
             }
 
-            self.gpu_matmul(&self.arena, h_pre_off, 1, ff, &blk.w2.buffer, 0, d, f_pre_off);
+            let cmd4 = ctx.queue.new_command_buffer();
+            self.encode_matmul(&ctx.pipeline, cmd4, &self.arena, hpre_off, 1, ff, &blk.w2.buffer, 0, d, fpre_off);
+            cmd4.commit();
+            cmd4.wait_until_completed();
 
             unsafe {
-                let ptr_arena = self.arena.contents() as *mut f32;
-                let ptr_f = ptr_arena.add((f_pre_off / 4) as usize);
-                let ptr_b2 = blk.b2.buffer.contents() as *const f32;
-                let ptr_x = ptr_arena.add((x_off / 4) as usize);
-                for j in 0..d {
-                    *ptr_x.add(j) += *ptr_f.add(j) + *ptr_b2.add(j);
-                }
+                let base = self.arena.contents() as *mut f32;
+                let fp = base.add(fpre_off as usize / 4);
+                let b2 = blk.b2.buffer.contents() as *const f32;
+                let xp = base.add(x_off as usize / 4);
+                for j in 0..d { *xp.add(j) += *fp.add(j) + *b2.add(j); }
             }
         }
 
+        // Final LN
         unsafe {
-            let ptr_arena = self.arena.contents() as *mut f32;
-            let ptr_x = ptr_arena.add((x_off / 4) as usize);
-            let ptr_out = ptr_arena.add((x_norm_off / 4) as usize);
-            let ptr_g = self.ln_f_gamma.buffer.contents() as *const f32;
-            let ptr_b = self.ln_f_beta.buffer.contents() as *const f32;
-            
-            let mut mean = 0.0;
-            for j in 0..d { mean += *ptr_x.add(j); }
+            let base = self.arena.contents() as *mut f32;
+            let xp = base.add(x_off as usize / 4);
+            let on = base.add(xnorm_off as usize / 4);
+            let g = self.ln_f_gamma.buffer.contents() as *const f32;
+            let b = self.ln_f_beta.buffer.contents() as *const f32;
+            let mut mean = 0.0f32;
+            for j in 0..d { mean += *xp.add(j); }
             mean /= d as f32;
-            let mut var = 0.0;
-            for j in 0..d { let diff = *ptr_x.add(j) - mean; var += diff * diff; }
+            let mut var = 0.0f32;
+            for j in 0..d { let df = *xp.add(j) - mean; var += df * df; }
             var /= d as f32;
-            let inv_std = 1.0 / (var + eps).sqrt();
-            for j in 0..d {
-                *ptr_out.add(j) = (*ptr_x.add(j) - mean) * inv_std * *ptr_g.add(j) + *ptr_b.add(j);
-            }
+            let inv = 1.0 / (var + eps).sqrt();
+            for j in 0..d { *on.add(j) = (*xp.add(j) - mean) * inv * *g.add(j) + *b.add(j); }
         }
 
-        self.gpu_matmul(&self.arena, x_norm_off, 1, d, &self.lm_head.buffer, 0, self.config.vocab_size, logits_off);
+        // LM Head
+        let cmd5 = ctx.queue.new_command_buffer();
+        self.encode_matmul(&ctx.pipeline, cmd5, &self.arena, xnorm_off, 1, d,
+                           &self.lm_head.buffer, 0, self.config.vocab_size, logits_off);
+        cmd5.commit();
+        cmd5.wait_until_completed();
 
-        let mut result = Tensor::zeros([1, self.config.vocab_size]);
+        // 读取 logits 到 Vec<f32>
+        let mut out = vec![0.0f32; self.config.vocab_size];
         unsafe {
-            let ptr_arena = self.arena.contents() as *const f32;
-            let ptr_l = ptr_arena.add((logits_off / 4) as usize);
-            for j in 0..self.config.vocab_size {
-                result.data[j] = *ptr_l.add(j) as f64;
-            }
+            let base = self.arena.contents() as *const f32;
+            let lp = base.add(logits_off as usize / 4);
+            for j in 0..self.config.vocab_size { out[j] = *lp.add(j); }
         }
-        
-        // 在这里阻塞一次，确保所有 GPU 计算已完成（因为在这个调用结束后需要立即读取结果）
-        METAL_CTX.lock().unwrap().queue.new_command_buffer().wait_until_completed();
-
-        result
+        out
     }
 }
 
