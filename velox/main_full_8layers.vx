@@ -1,0 +1,888 @@
+import "ops.vx";
+import "gpt.vx";
+import std.ml;
+import std.foreign;
+import "math.h";
+
+fn concat_f64(a: [f64], b: [f64]) -> [f64] {
+    let na: i64 = a.len();
+    let nb: i64 = b.len();
+    let mut out: [f64] = tensor_zeros(na + nb);
+    for i in 0..na { out[i] = a[i]; }
+    for i in 0..nb { out[na + i] = b[i]; }
+    return out;
+}
+
+fn main() {
+    let t: i64 = 8;
+    let d: i64 = 512;
+    let ff: i64 = 2048;
+    let vocab: i64 = 4000;
+    let eps: f64 = 1e-5;
+    let tokens: [i64] = [0, 1, 2, 3, 4, 5, 6, 7];
+    let tok_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let tok_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let tok_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let tok_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let tok_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let tok_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let tok_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let tok_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/tok_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let tok_c1: [f64] = concat_f64(tok_0, tok_1);
+    let tok_c2: [f64] = concat_f64(tok_c1, tok_2);
+    let tok_c3: [f64] = concat_f64(tok_c2, tok_3);
+    let tok_c4: [f64] = concat_f64(tok_c3, tok_4);
+    let tok_c5: [f64] = concat_f64(tok_c4, tok_5);
+    let tok_c6: [f64] = concat_f64(tok_c5, tok_6);
+    let tok_c7: [f64] = concat_f64(tok_c6, tok_7);
+    let pos_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/pos_embed_weight.bin"), dtype=np.float64)
+        vx_return(all[0:131072].tolist())
+    }.unwrap();
+    let lm_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let lm_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let lm_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let lm_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let lm_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let lm_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let lm_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let lm_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/lm_head_weight.bin"), dtype=np.float64)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let lm_c1: [f64] = concat_f64(lm_0, lm_1);
+    let lm_c2: [f64] = concat_f64(lm_c1, lm_2);
+    let lm_c3: [f64] = concat_f64(lm_c2, lm_3);
+    let lm_c4: [f64] = concat_f64(lm_c3, lm_4);
+    let lm_c5: [f64] = concat_f64(lm_c4, lm_5);
+    let lm_c6: [f64] = concat_f64(lm_c5, lm_6);
+    let lm_c7: [f64] = concat_f64(lm_c6, lm_7);
+    let ln_f_g_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/ln_f_weight.bin"), dtype=np.float64)
+        vx_return(all[0:512].tolist())
+    }.unwrap();
+    let ln_f_b_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        all = np.fromfile(os.path.expanduser("~/vexel/data/weights_velox/ln_f_bias.bin"), dtype=np.float64)
+        vx_return(all[0:512].tolist())
+    }.unwrap();
+    let wq_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let wq_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let wq_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let wq_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let wq_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let wq_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let wq_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let wq_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let wq_8: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wq_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2048000:2097152].tolist())
+    }.unwrap();
+    let wq_c1: [f64] = concat_f64(wq_0, wq_1);
+    let wq_c2: [f64] = concat_f64(wq_c1, wq_2);
+    let wq_c3: [f64] = concat_f64(wq_c2, wq_3);
+    let wq_c4: [f64] = concat_f64(wq_c3, wq_4);
+    let wq_c5: [f64] = concat_f64(wq_c4, wq_5);
+    let wq_c6: [f64] = concat_f64(wq_c5, wq_6);
+    let wq_c7: [f64] = concat_f64(wq_c6, wq_7);
+    let wq_c8: [f64] = concat_f64(wq_c7, wq_8);
+    let wk_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let wk_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let wk_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let wk_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let wk_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let wk_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let wk_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let wk_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let wk_8: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wk_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2048000:2097152].tolist())
+    }.unwrap();
+    let wk_c1: [f64] = concat_f64(wk_0, wk_1);
+    let wk_c2: [f64] = concat_f64(wk_c1, wk_2);
+    let wk_c3: [f64] = concat_f64(wk_c2, wk_3);
+    let wk_c4: [f64] = concat_f64(wk_c3, wk_4);
+    let wk_c5: [f64] = concat_f64(wk_c4, wk_5);
+    let wk_c6: [f64] = concat_f64(wk_c5, wk_6);
+    let wk_c7: [f64] = concat_f64(wk_c6, wk_7);
+    let wk_c8: [f64] = concat_f64(wk_c7, wk_8);
+    let wv_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let wv_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let wv_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let wv_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let wv_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let wv_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let wv_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let wv_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let wv_8: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wv_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2048000:2097152].tolist())
+    }.unwrap();
+    let wv_c1: [f64] = concat_f64(wv_0, wv_1);
+    let wv_c2: [f64] = concat_f64(wv_c1, wv_2);
+    let wv_c3: [f64] = concat_f64(wv_c2, wv_3);
+    let wv_c4: [f64] = concat_f64(wv_c3, wv_4);
+    let wv_c5: [f64] = concat_f64(wv_c4, wv_5);
+    let wv_c6: [f64] = concat_f64(wv_c5, wv_6);
+    let wv_c7: [f64] = concat_f64(wv_c6, wv_7);
+    let wv_c8: [f64] = concat_f64(wv_c7, wv_8);
+    let wo_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let wo_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let wo_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let wo_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let wo_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let wo_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let wo_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let wo_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let wo_8: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/attn_wo_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2048000:2097152].tolist())
+    }.unwrap();
+    let wo_c1: [f64] = concat_f64(wo_0, wo_1);
+    let wo_c2: [f64] = concat_f64(wo_c1, wo_2);
+    let wo_c3: [f64] = concat_f64(wo_c2, wo_3);
+    let wo_c4: [f64] = concat_f64(wo_c3, wo_4);
+    let wo_c5: [f64] = concat_f64(wo_c4, wo_5);
+    let wo_c6: [f64] = concat_f64(wo_c5, wo_6);
+    let wo_c7: [f64] = concat_f64(wo_c6, wo_7);
+    let wo_c8: [f64] = concat_f64(wo_c7, wo_8);
+    let ln1_g_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ln1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:4096].tolist())
+    }.unwrap();
+    let ln1_b_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ln1_bias.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:4096].tolist())
+    }.unwrap();
+    let w1_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let w1_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let w1_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let w1_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let w1_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let w1_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let w1_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let w1_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let w1_8: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2048000:2304000].tolist())
+    }.unwrap();
+    let w1_9: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2304000:2560000].tolist())
+    }.unwrap();
+    let w1_10: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2560000:2816000].tolist())
+    }.unwrap();
+    let w1_11: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2816000:3072000].tolist())
+    }.unwrap();
+    let w1_12: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3072000:3328000].tolist())
+    }.unwrap();
+    let w1_13: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3328000:3584000].tolist())
+    }.unwrap();
+    let w1_14: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3584000:3840000].tolist())
+    }.unwrap();
+    let w1_15: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3840000:4096000].tolist())
+    }.unwrap();
+    let w1_16: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4096000:4352000].tolist())
+    }.unwrap();
+    let w1_17: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4352000:4608000].tolist())
+    }.unwrap();
+    let w1_18: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4608000:4864000].tolist())
+    }.unwrap();
+    let w1_19: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4864000:5120000].tolist())
+    }.unwrap();
+    let w1_20: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5120000:5376000].tolist())
+    }.unwrap();
+    let w1_21: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5376000:5632000].tolist())
+    }.unwrap();
+    let w1_22: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5632000:5888000].tolist())
+    }.unwrap();
+    let w1_23: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5888000:6144000].tolist())
+    }.unwrap();
+    let w1_24: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6144000:6400000].tolist())
+    }.unwrap();
+    let w1_25: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6400000:6656000].tolist())
+    }.unwrap();
+    let w1_26: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6656000:6912000].tolist())
+    }.unwrap();
+    let w1_27: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6912000:7168000].tolist())
+    }.unwrap();
+    let w1_28: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7168000:7424000].tolist())
+    }.unwrap();
+    let w1_29: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7424000:7680000].tolist())
+    }.unwrap();
+    let w1_30: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7680000:7936000].tolist())
+    }.unwrap();
+    let w1_31: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7936000:8192000].tolist())
+    }.unwrap();
+    let w1_32: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[8192000:8388608].tolist())
+    }.unwrap();
+    let w1_c1: [f64] = concat_f64(w1_0, w1_1);
+    let w1_c2: [f64] = concat_f64(w1_c1, w1_2);
+    let w1_c3: [f64] = concat_f64(w1_c2, w1_3);
+    let w1_c4: [f64] = concat_f64(w1_c3, w1_4);
+    let w1_c5: [f64] = concat_f64(w1_c4, w1_5);
+    let w1_c6: [f64] = concat_f64(w1_c5, w1_6);
+    let w1_c7: [f64] = concat_f64(w1_c6, w1_7);
+    let w1_c8: [f64] = concat_f64(w1_c7, w1_8);
+    let w1_c9: [f64] = concat_f64(w1_c8, w1_9);
+    let w1_c10: [f64] = concat_f64(w1_c9, w1_10);
+    let w1_c11: [f64] = concat_f64(w1_c10, w1_11);
+    let w1_c12: [f64] = concat_f64(w1_c11, w1_12);
+    let w1_c13: [f64] = concat_f64(w1_c12, w1_13);
+    let w1_c14: [f64] = concat_f64(w1_c13, w1_14);
+    let w1_c15: [f64] = concat_f64(w1_c14, w1_15);
+    let w1_c16: [f64] = concat_f64(w1_c15, w1_16);
+    let w1_c17: [f64] = concat_f64(w1_c16, w1_17);
+    let w1_c18: [f64] = concat_f64(w1_c17, w1_18);
+    let w1_c19: [f64] = concat_f64(w1_c18, w1_19);
+    let w1_c20: [f64] = concat_f64(w1_c19, w1_20);
+    let w1_c21: [f64] = concat_f64(w1_c20, w1_21);
+    let w1_c22: [f64] = concat_f64(w1_c21, w1_22);
+    let w1_c23: [f64] = concat_f64(w1_c22, w1_23);
+    let w1_c24: [f64] = concat_f64(w1_c23, w1_24);
+    let w1_c25: [f64] = concat_f64(w1_c24, w1_25);
+    let w1_c26: [f64] = concat_f64(w1_c25, w1_26);
+    let w1_c27: [f64] = concat_f64(w1_c26, w1_27);
+    let w1_c28: [f64] = concat_f64(w1_c27, w1_28);
+    let w1_c29: [f64] = concat_f64(w1_c28, w1_29);
+    let w1_c30: [f64] = concat_f64(w1_c29, w1_30);
+    let w1_c31: [f64] = concat_f64(w1_c30, w1_31);
+    let w1_c32: [f64] = concat_f64(w1_c31, w1_32);
+    let b1_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w1_bias.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:16384].tolist())
+    }.unwrap();
+    let w2_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:256000].tolist())
+    }.unwrap();
+    let w2_1: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[256000:512000].tolist())
+    }.unwrap();
+    let w2_2: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[512000:768000].tolist())
+    }.unwrap();
+    let w2_3: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[768000:1024000].tolist())
+    }.unwrap();
+    let w2_4: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1024000:1280000].tolist())
+    }.unwrap();
+    let w2_5: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1280000:1536000].tolist())
+    }.unwrap();
+    let w2_6: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1536000:1792000].tolist())
+    }.unwrap();
+    let w2_7: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[1792000:2048000].tolist())
+    }.unwrap();
+    let w2_8: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2048000:2304000].tolist())
+    }.unwrap();
+    let w2_9: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2304000:2560000].tolist())
+    }.unwrap();
+    let w2_10: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2560000:2816000].tolist())
+    }.unwrap();
+    let w2_11: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[2816000:3072000].tolist())
+    }.unwrap();
+    let w2_12: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3072000:3328000].tolist())
+    }.unwrap();
+    let w2_13: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3328000:3584000].tolist())
+    }.unwrap();
+    let w2_14: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3584000:3840000].tolist())
+    }.unwrap();
+    let w2_15: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[3840000:4096000].tolist())
+    }.unwrap();
+    let w2_16: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4096000:4352000].tolist())
+    }.unwrap();
+    let w2_17: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4352000:4608000].tolist())
+    }.unwrap();
+    let w2_18: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4608000:4864000].tolist())
+    }.unwrap();
+    let w2_19: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[4864000:5120000].tolist())
+    }.unwrap();
+    let w2_20: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5120000:5376000].tolist())
+    }.unwrap();
+    let w2_21: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5376000:5632000].tolist())
+    }.unwrap();
+    let w2_22: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5632000:5888000].tolist())
+    }.unwrap();
+    let w2_23: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[5888000:6144000].tolist())
+    }.unwrap();
+    let w2_24: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6144000:6400000].tolist())
+    }.unwrap();
+    let w2_25: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6400000:6656000].tolist())
+    }.unwrap();
+    let w2_26: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6656000:6912000].tolist())
+    }.unwrap();
+    let w2_27: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[6912000:7168000].tolist())
+    }.unwrap();
+    let w2_28: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7168000:7424000].tolist())
+    }.unwrap();
+    let w2_29: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7424000:7680000].tolist())
+    }.unwrap();
+    let w2_30: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7680000:7936000].tolist())
+    }.unwrap();
+    let w2_31: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[7936000:8192000].tolist())
+    }.unwrap();
+    let w2_32: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[8192000:8388608].tolist())
+    }.unwrap();
+    let w2_c1: [f64] = concat_f64(w2_0, w2_1);
+    let w2_c2: [f64] = concat_f64(w2_c1, w2_2);
+    let w2_c3: [f64] = concat_f64(w2_c2, w2_3);
+    let w2_c4: [f64] = concat_f64(w2_c3, w2_4);
+    let w2_c5: [f64] = concat_f64(w2_c4, w2_5);
+    let w2_c6: [f64] = concat_f64(w2_c5, w2_6);
+    let w2_c7: [f64] = concat_f64(w2_c6, w2_7);
+    let w2_c8: [f64] = concat_f64(w2_c7, w2_8);
+    let w2_c9: [f64] = concat_f64(w2_c8, w2_9);
+    let w2_c10: [f64] = concat_f64(w2_c9, w2_10);
+    let w2_c11: [f64] = concat_f64(w2_c10, w2_11);
+    let w2_c12: [f64] = concat_f64(w2_c11, w2_12);
+    let w2_c13: [f64] = concat_f64(w2_c12, w2_13);
+    let w2_c14: [f64] = concat_f64(w2_c13, w2_14);
+    let w2_c15: [f64] = concat_f64(w2_c14, w2_15);
+    let w2_c16: [f64] = concat_f64(w2_c15, w2_16);
+    let w2_c17: [f64] = concat_f64(w2_c16, w2_17);
+    let w2_c18: [f64] = concat_f64(w2_c17, w2_18);
+    let w2_c19: [f64] = concat_f64(w2_c18, w2_19);
+    let w2_c20: [f64] = concat_f64(w2_c19, w2_20);
+    let w2_c21: [f64] = concat_f64(w2_c20, w2_21);
+    let w2_c22: [f64] = concat_f64(w2_c21, w2_22);
+    let w2_c23: [f64] = concat_f64(w2_c22, w2_23);
+    let w2_c24: [f64] = concat_f64(w2_c23, w2_24);
+    let w2_c25: [f64] = concat_f64(w2_c24, w2_25);
+    let w2_c26: [f64] = concat_f64(w2_c25, w2_26);
+    let w2_c27: [f64] = concat_f64(w2_c26, w2_27);
+    let w2_c28: [f64] = concat_f64(w2_c27, w2_28);
+    let w2_c29: [f64] = concat_f64(w2_c28, w2_29);
+    let w2_c30: [f64] = concat_f64(w2_c29, w2_30);
+    let w2_c31: [f64] = concat_f64(w2_c30, w2_31);
+    let w2_c32: [f64] = concat_f64(w2_c31, w2_32);
+    let b2_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ffn_w2_bias.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:4096].tolist())
+    }.unwrap();
+    let ln2_g_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ln2_weight.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:4096].tolist())
+    }.unwrap();
+    let ln2_b_0: [f64] = capture python() -> [f64] {
+        import numpy as np, os
+        parts = [np.fromfile(os.path.expanduser(f"~/vexel/data/weights_velox/layer{l}/ln2_bias.bin"), dtype=np.float64) for l in range(8)]
+        all = np.concatenate(parts)
+        vx_return(all[0:4096].tolist())
+    }.unwrap();
+    let logits: [f64] = gpt_forward(
+        tokens, tok_c7, pos_0,
+        wq_c8, wk_c8, wv_c8, wo_c8,
+        ln1_g_0, ln1_b_0,
+        w1_c32, b1_0, w2_c32, b2_0,
+        ln2_g_0, ln2_b_0,
+        ln_f_g_0, ln_f_b_0, lm_c7,
+        8, t, d, ff, vocab, eps
+    );
+    for j in 0..10 {
+        println(logits[j]);
+    }
+}

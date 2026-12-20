@@ -1,0 +1,47 @@
+import "ops.vx";
+import "gpt.vx";
+import std.ml;
+import std.foreign;
+import "math.h";
+
+static mut x: [f64] = tensor_zeros(2 * 4);
+static mut wq: [f64] = tensor_zeros(4 * 4);
+static mut wk: [f64] = tensor_zeros(4 * 4);
+static mut wv: [f64] = tensor_zeros(4 * 4);
+static mut wo: [f64] = tensor_zeros(4 * 4);
+static mut ln1_g: [f64] = tensor_zeros(4);
+static mut ln1_b: [f64] = tensor_zeros(4);
+static mut w1: [f64] = tensor_zeros(4 * 8);
+static mut b1: [f64] = tensor_zeros(8);
+static mut w2: [f64] = tensor_zeros(8 * 4);
+static mut b2: [f64] = tensor_zeros(4);
+static mut ln2_g: [f64] = tensor_zeros(4);
+static mut ln2_b: [f64] = tensor_zeros(4);
+
+fn main() {
+    let t: i64 = 2;
+    let d: i64 = 4;
+    let ff: i64 = 8;
+    let eps: f64 = 1e-5;
+
+    for i in 0..8 { x[i] = 0.1 + (i as f64) * 0.1; }
+    for i in 0..16 { wq[i] = 0.01 * (i as f64 + 1.0); }
+    for i in 0..16 { wk[i] = wq[i]; }
+    for i in 0..16 { wv[i] = wq[i]; }
+    for i in 0..16 { wo[i] = wq[i]; }
+    for i in 0..4 { ln1_g[i] = 1.0; ln1_b[i] = 0.0; }
+    for i in 0..4 { ln2_g[i] = 1.0; ln2_b[i] = 0.0; }
+    for i in 0..32 { w1[i] = 0.01 * (i as f64); }
+    for i in 0..8 { b1[i] = 0.0; }
+    for i in 0..32 { w2[i] = 0.02 * (i as f64); }
+    for i in 0..4 { b2[i] = 0.0; }
+
+    let out: [f64] = gpt_layer(x, wq, wk, wv, wo,
+        ln1_g, ln1_b, w1, b1, w2, b2, ln2_g, ln2_b, t, d, ff, eps);
+
+    for i in 0..t {
+        for j in 0..d {
+            println(out[i * d + j]);
+        }
+    }
+}

@@ -1,0 +1,98 @@
+import std.ml;
+import "math.h";
+
+pub fn matmul_array(a: [f64], b: [f64], m: i64, n: i64, p: i64) -> [f64] {
+    let mut c: [f64] = tensor_zeros(m * p);
+    for i in 0..m {
+        for j in 0..p {
+            let mut sum: f64 = 0.0;
+            for k in 0..n {
+                sum = sum + a[i * n + k] * b[k * p + j];
+            }
+            c[i * p + j] = sum;
+        }
+    }
+    return c;
+}
+
+pub fn transpose_2d(a: [f64], rows: i64, cols: i64) -> [f64] {
+    let mut out: [f64] = tensor_zeros(rows * cols);
+    for i in 0..rows {
+        for j in 0..cols {
+            out[j * rows + i] = a[i * cols + j];
+        }
+    }
+    return out;
+}
+
+pub fn softmax_row(x: [f64], n: i64) -> [f64] {
+    let mut maxv: f64 = x[0];
+    for i in 1..n {
+        if x[i] > maxv { maxv = x[i]; }
+    }
+    let mut expsum: f64 = 0.0;
+    let mut out: [f64] = tensor_zeros(n);
+    for i in 0..n {
+        out[i] = exp(x[i] - maxv);
+        expsum = expsum + out[i];
+    }
+    for i in 0..n { out[i] = out[i] / expsum; }
+    return out;
+}
+
+pub fn layernorm_rowwise(x: [f64], gamma: [f64], beta: [f64], t: i64, d: i64, eps: f64) -> [f64] {
+    let mut out: [f64] = tensor_zeros(t * d);
+    for i in 0..t {
+        let mut mean: f64 = 0.0;
+        for j in 0..d { mean = mean + x[i * d + j]; }
+        mean = mean / d as f64;
+        let mut var: f64 = 0.0;
+        for j in 0..d {
+            let diff: f64 = x[i * d + j] - mean;
+            var = var + diff * diff;
+        }
+        var = var / d as f64;
+        let inv: f64 = 1.0 / sqrt(var + eps);
+        for j in 0..d {
+            out[i * d + j] = (x[i * d + j] - mean) * inv * gamma[j] + beta[j];
+        }
+    }
+    return out;
+}
+
+pub fn add_arrays(a: [f64], b: [f64], n: i64) -> [f64] {
+    let mut out: [f64] = tensor_zeros(n);
+    for i in 0..n { out[i] = a[i] + b[i]; }
+    return out;
+}
+
+pub fn add_bias(x: [f64], bias: [f64], t: i64, d: i64) -> [f64] {
+    let mut out: [f64] = tensor_zeros(t * d);
+    for i in 0..t {
+        for j in 0..d {
+            out[i * d + j] = x[i * d + j] + bias[j];
+        }
+    }
+    return out;
+}
+
+pub fn relu_array(a: [f64], n: i64) -> [f64] {
+    let mut out: [f64] = tensor_zeros(n);
+    for i in 0..n {
+        if a[i] > 0.0 { out[i] = a[i]; } else { out[i] = 0.0; }
+    }
+    return out;
+}
+
+pub fn attention_nocausal(q: [f64], k: [f64], v: [f64], t: i64, d: i64) -> [f64] {
+    let kt: [f64] = transpose_2d(k, t, d);
+    let qkt: [f64] = matmul_array(q, kt, t, d, t);
+    let mut attn: [f64] = tensor_zeros(t * t);
+    for i in 0..t {
+        let mut row: [f64] = tensor_zeros(t);
+        for j in 0..t { row[j] = qkt[i * t + j]; }
+        let sm: [f64] = softmax_row(row, t);
+        for j in 0..t { attn[i * t + j] = sm[j]; }
+    }
+    return matmul_array(attn, v, t, t, d);
+}

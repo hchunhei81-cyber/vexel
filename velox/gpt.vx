@@ -1,0 +1,68 @@
+import "ops.vx";
+import std.ml;
+import "math.h";
+
+pub fn gpt_layer(
+    x: [f64], wq: [f64], wk: [f64], wv: [f64], wo: [f64],
+    ln1_g: [f64], ln1_b: [f64],
+    w1: [f64], b1: [f64], w2: [f64], b2: [f64],
+    ln2_g: [f64], ln2_b: [f64],
+    t: i64, d: i64, ff: i64, eps: f64
+) -> [f64] {
+    let x_norm: [f64] = layernorm_rowwise(x, ln1_g, ln1_b, t, d, eps);
+    let q: [f64] = matmul_array(x_norm, wq, t, d, d);
+    let k: [f64] = matmul_array(x_norm, wk, t, d, d);
+    let v: [f64] = matmul_array(x_norm, wv, t, d, d);
+    let attn_out: [f64] = attention_nocausal(q, k, v, t, d);
+    let proj: [f64] = matmul_array(attn_out, wo, t, d, d);
+    let x1: [f64] = add_arrays(x, proj, t * d);
+
+    let x_norm2: [f64] = layernorm_rowwise(x1, ln2_g, ln2_b, t, d, eps);
+    let h: [f64] = matmul_array(x_norm2, w1, t, d, ff);
+    let h_b: [f64] = add_bias(h, b1, t, ff);
+    let h_act: [f64] = relu_array(h_b, t * ff);
+    let f: [f64] = matmul_array(h_act, w2, t, ff, d);
+    let f_b: [f64] = add_bias(f, b2, t, d);
+    return add_arrays(x1, f_b, t * d);
+}
+
+pub fn gpt_forward(
+    tokens: [i64], tok_embed: [f64], pos_embed: [f64],
+    wq_all: [f64], wk_all: [f64], wv_all: [f64], wo_all: [f64],
+    ln1_g_all: [f64], ln1_b_all: [f64],
+    w1_all: [f64], b1_all: [f64], w2_all: [f64], b2_all: [f64],
+    ln2_g_all: [f64], ln2_b_all: [f64],
+    ln_f_g: [f64], ln_f_b: [f64], lm_head: [f64],
+    n_layers: i64, t: i64, d: i64, ff: i64, vocab: i64, eps: f64
+) -> [f64] {
+    // 1. embedding
+    let mut x: [f64] = tensor_zeros(t * d);
+    for i in 0..t {
+        for j in 0..d {
+            x[i * d + j] = tok_embed[tokens[i] * d + j] + pos_embed[i * d + j];
+        }
+    }
+
+    // 2. N 层
+    for l in 0..n_layers {
+        let wq: [f64] = wq_all[l * d * d .. (l + 1) * d * d];
+        let wk: [f64] = wk_all[l * d * d .. (l + 1) * d * d];
+        let wv: [f64] = wv_all[l * d * d .. (l + 1) * d * d];
+        let wo: [f64] = wo_all[l * d * d .. (l + 1) * d * d];
+        let ln1_g: [f64] = ln1_g_all[l * d .. (l + 1) * d];
+        let ln1_b: [f64] = ln1_b_all[l * d .. (l + 1) * d];
+        let w1: [f64] = w1_all[l * d * ff .. (l + 1) * d * ff];
+        let b1: [f64] = b1_all[l * ff .. (l + 1) * ff];
+        let w2: [f64] = w2_all[l * ff * d .. (l + 1) * ff * d];
+        let b2: [f64] = b2_all[l * d .. (l + 1) * d];
+        let ln2_g: [f64] = ln2_g_all[l * d .. (l + 1) * d];
+        let ln2_b: [f64] = ln2_b_all[l * d .. (l + 1) * d];
+        x = gpt_layer(x, wq, wk, wv, wo, ln1_g, ln1_b, w1, b1, w2, b2, ln2_g, ln2_b, t, d, ff, eps);
+    }
+
+    // 3. final layernorm
+    let x_final: [f64] = layernorm_rowwise(x, ln_f_g, ln_f_b, t, d, eps);
+
+    // 4. lm_head
+    return matmul_array(x_final, lm_head, t, d, vocab);
+}
