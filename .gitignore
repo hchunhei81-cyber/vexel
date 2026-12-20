@@ -1,0 +1,8 @@
+*.pt
+data/
+target/
+*.pyc
+*.bak
+.DS_Store
+*.so
+local.env
